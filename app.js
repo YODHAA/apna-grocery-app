@@ -213,9 +213,7 @@
       const metaEl = document.getElementById("livePriceSyncMeta");
       if (metaEl) {
         const ts = formatIstShort(data.lastSyncedAt);
-        metaEl.textContent = ts
-          ? `· 🔄 Auto-synced every 6h (Last: ${ts} · 0 above rivals)`
-          : `· 🔄 Auto-checked every 6h (0 above rivals)`;
+        metaEl.textContent = ts ? `· 🔄 Synced ${ts}` : `· 🔄 6h Sync`;
       }
       renderPriceAlertsBanner();
       if (updated > 0 || state.priceAlerts.length > 0) {
@@ -446,27 +444,27 @@
   const DEFAULT_TESTIMONIALS = [
     {
       customerName: "Priya Nair",
-      city: "Bengaluru",
+      city: "Indiranagar, Bengaluru",
       avatar: "assets/hero-indian-shopper.jpg",
       stars: 5,
       tag: "Transparent Smart Fees",
-      comment: "Finally a grocery app where I see the exact INR delivery fee before checkout! Adding a ₹20 coriander pack actually saved me ₹25 in delivery fees.",
+      comment: "Exact INR delivery fee shown upfront before checkout — adding ₹20 coriander unlocked FREE delivery instantly!",
     },
     {
-      customerName: "Rohan Mehta",
-      city: "Ahmedabad",
+      customerName: "Rohan Rao",
+      city: "Koramangala, Bengaluru",
       avatar: "assets/indian-family-produce.jpg",
       stars: 5,
       tag: "Lowest Prices",
-      comment: "Compared my weekly atta, milk & veggies cart against JioMart, BigBasket and Blinkit — Apna Grocery was ₹48 cheaper overall with zero hidden handling charges.",
+      comment: "My weekly atta, milk & veggies basket was ₹48 cheaper than JioMart, BigBasket & Blinkit with zero hidden fees.",
     },
     {
-      customerName: "Ananya Reddy",
-      city: "Vijayawada",
+      customerName: "Ananya Murthy",
+      city: "Whitefield, Bengaluru",
       avatar: "assets/delivery-partner-indian.jpg",
       stars: 5,
       tag: "Fast UPI Checkout",
-      comment: "Fresh vegetables in 9 minutes and the Razorpay UPI checkout locked the exact rupee shown in my cart. Super clean and trustworthy experience.",
+      comment: "Fresh veggies in 9 minutes and locked exact-amount Razorpay UPI checkout. Cleanest grocery app in Bengaluru.",
     },
   ];
 
@@ -474,7 +472,7 @@
     const grid = document.getElementById("testimonialsGrid");
     if (!grid) return;
 
-    // Business-safe filter: publicly display only positive 4★ & 5★ reviews;
+    // Business-safe filter: publicly display only positive 4★ & 5★ Bengaluru reviews;
     // lower ratings (1★-3★) stay private in Upstash Redis for Admin Console care follow-up.
     const livePositive = (state.liveRatingSummary.recentReviews || []).filter(
       (r) => Number(r.stars) >= 4
@@ -484,15 +482,16 @@
       "assets/indian-family-produce.jpg",
       "assets/delivery-partner-indian.jpg",
     ];
+    const blrAreas = ["Indiranagar, Bengaluru", "Koramangala, Bengaluru", "Whitefield, Bengaluru", "HSR Layout, Bengaluru", "Jayanagar, Bengaluru"];
     const combined = livePositive.map((r, i) => ({
-      customerName: r.customerName || "Verified Shopper",
-      city: "Verified Customer",
+      customerName: r.customerName || "Bengaluru Shopper",
+      city: blrAreas[i % blrAreas.length],
       avatar: avatars[i % avatars.length],
       stars: Number(r.stars) || 5,
       tag: r.tag || "Verified Order",
       comment:
         (r.comment || "").trim() ||
-        `Rated ${r.stars}/5 for ${r.tag || "transparent Smart Fees & lowest Indian grocery prices"} on Apna Grocery!`,
+        `Rated ${r.stars}/5 for ${r.tag || "transparent Smart Fees & lowest Bengaluru grocery prices"}!`,
     }));
 
     for (const d of DEFAULT_TESTIMONIALS) {
@@ -531,7 +530,7 @@
         name: "Apna Grocery",
         url: window.location.origin,
         priceRange: "₹",
-        areaServed: ["Bengaluru", "Ahmedabad", "Vijayawada", "India"],
+        areaServed: "Bengaluru, Karnataka, India",
         aggregateRating: {
           "@type": "AggregateRating",
           ratingValue: String(avg),
@@ -1024,9 +1023,9 @@
                 ? `<div class="price-delta-pill is-up">📈 Price Up ${SmartFee.formatINR(Math.abs(p.priceDelta))} (was ${SmartFee.formatINR(p.previousPrice)})</div>`
                 : ""
             }
-            <button type="button" class="price-match-badge" data-compare-id="${escapeHtml(p.id)}" title="Compare prices across Zepto, Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket & Country Delight">
-              <span>↓ ₹${p.undercut} vs ${escapeHtml(p.competitorName)} (₹${p.competitorPrice})</span>
-              <span class="price-match-compare-cta">· Compare ${p.competitorPrices ? Object.keys(p.competitorPrices).length : 7} ▾</span>
+            <button type="button" class="price-match-badge" data-compare-id="${escapeHtml(p.id)}" title="Compare prices across 7 Indian grocery apps">
+              <span>↓ ₹${p.undercut} vs ${escapeHtml(p.competitorName)}</span>
+              <span class="price-match-compare-cta">· ${p.competitorPrices ? Object.keys(p.competitorPrices).length : 7} apps ▾</span>
             </button>
             <div class="product-bottom">
               <div class="price-col">

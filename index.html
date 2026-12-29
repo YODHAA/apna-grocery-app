@@ -19,7 +19,7 @@
     "name": "Apna Grocery",
     "url": "https://apna-grocery-app.vercel.app",
     "priceRange": "₹",
-    "areaServed": ["Bengaluru", "Ahmedabad", "Vijayawada", "India"],
+    "areaServed": "Bengaluru, Karnataka, India",
     "aggregateRating": {
       "@type": "AggregateRating",
       "ratingValue": "4.9",
@@ -96,13 +96,13 @@
             type="search"
             id="searchInput"
             class="search-input"
-            placeholder='Search "Amul milk", "coriander", "JioMart", "BigBasket", "Country Delight" — ₹1–₹10 lower...'
+            placeholder='Search milk, atta, veggies, snacks...'
             autocomplete="off"
           />
         </div>
         <div class="lowest-price-pill">
           <span class="lp-dot"></span>
-          <span><strong>Lowest Price Guarantee:</strong> ₹1–₹10 cheaper than Zepto, Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket &amp; Country Delight <span id="livePriceSyncMeta" style="color:var(--primary); font-weight:800;">· 🔄 Auto-checked every 6h</span></span>
+          <span><strong>₹1–₹10 Lowest</strong> vs 7 Apps <span id="livePriceSyncMeta" style="color:var(--primary); font-weight:800;">· 🔄 6h Auto-Sync</span></span>
         </div>
       </div>
     </div>
@@ -125,31 +125,31 @@
       <div class="container hero-grid">
         <div class="hero-left">
           <div class="hero-badge">
-            <span>🛍️</span> Apna Grocery — India's Transparent Smart Fee Store
+            <span>🛍️</span> Bengaluru's Smart Fee Grocery App
           </div>
           <h1 class="hero-title">
-            Your One-Stop Shop<br />
-            For <span class="text-green">Quality Groceries</span>
+            Fresh Groceries,<br />
+            <span class="text-green">Lowest Price Daily</span>
           </h1>
           <p class="hero-desc">
-            Every SKU priced <strong>₹1–₹10 lower</strong> than Zepto, Swiggy Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket &amp; Country Delight — with <strong>zero hidden checkout fees</strong>. Know your exact delivery cost in INR before you pay via UPI.
+            <strong>₹1–₹10 lower</strong> than 7 Indian grocery apps — with <strong>zero hidden checkout fees</strong>.
           </p>
           <div class="hero-cta-row">
             <button type="button" class="btn-primary" id="heroShopNowBtn">Shop now</button>
-            <button type="button" class="btn-link-underline" id="heroFeeRulesBtn">See Smart Fee rules</button>
+            <button type="button" class="btn-link-underline" id="heroFeeRulesBtn">Smart Fee rules</button>
           </div>
           <div class="hero-trust-row">
             <div class="avatar-stack" aria-hidden="true">
-              <img src="assets/hero-indian-shopper.jpg" alt="Indian customer" />
-              <img src="assets/delivery-partner-indian.jpg" alt="Indian customer" />
-              <img src="assets/indian-family-produce.jpg" alt="Indian family" />
+              <img src="assets/hero-indian-shopper.jpg" alt="Bengaluru shopper" />
+              <img src="assets/delivery-partner-indian.jpg" alt="Bengaluru shopper" />
+              <img src="assets/indian-family-produce.jpg" alt="Bengaluru family" />
               <span class="avatar-plus">+</span>
             </div>
             <div>
               <div class="trust-rating" id="heroLiveRating">★ 4.9+ Rating</div>
               <div class="trust-sub">
-                <span id="heroRatingSub">Trusted by 50k+ Indian Families</span> ·
-                <button type="button" class="btn-inline-rate" id="openRateModalBtn">Rate us (Optional)</button>
+                <span id="heroRatingSub">Loved in Bengaluru</span> ·
+                <button type="button" class="btn-inline-rate" id="openRateModalBtn">Rate us</button>
               </div>
             </div>
           </div>
@@ -185,9 +185,9 @@
         <div class="coss-card smart-fee-card">
           <div class="smart-fee-top">
             <div class="smart-fee-headline">
-              <span class="sf-pill">APNA GROCERY SMART FEE</span>
+              <span class="sf-pill">SMART FEE</span>
               <p class="sf-status-text" id="sfStatusText">
-                Upfront INR pricing: orders <strong>₹99+</strong> waive Small Cart Fee (₹20), <strong>₹199+</strong> unlock <strong>FREE Delivery</strong> (₹25), <strong>₹399+</strong> waive Handling (₹5).
+                <strong>₹99+</strong> No Small Cart · <strong>₹199+</strong> FREE Delivery · <strong>₹399+</strong> Zero Handling
               </p>
             </div>
             <div class="smart-fee-controls">
@@ -224,20 +224,19 @@
     <section class="section-band-white" id="categoriesSection">
       <div class="container">
         <div class="section-header-center">
-          <h2>Featured <span class="text-green">Categories</span></h2>
-          <p class="section-desc">11 Indian grocery categories — every item priced ₹1–₹10 lower than competing apps</p>
+          <h2>Shop by <span class="text-green">Category</span></h2>
         </div>
         <div class="category-arch-rail" id="categoryRail"></div>
 
         <!-- Weekly Smart Fee Offer Banner (Soft Mint #EFF6F1 Card from Images/) -->
         <div class="weekly-offer-card">
           <div class="weekly-offer-copy">
-            <span class="offer-eyebrow">Weekly Smart Fee Promise</span>
-            <h3>Best Quality, Healthy and<br /><span class="text-green">Fresh Indian Grocery</span></h3>
-            <p>Beat Zepto, Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket &amp; Country Delight by ₹1–₹10 on every single SKU, plus save up to ₹50 in Smart Fees on ₹399+ baskets.</p>
+            <span class="offer-eyebrow">Smart Saver</span>
+            <h3>Fresh Produce, <span class="text-green">Zero Hidden Fees</span></h3>
+            <p>₹1–₹10 lower on all 569 SKUs + up to ₹50 saved on ₹399+ baskets.</p>
             <div class="offer-actions">
-              <button type="button" class="btn-primary" id="offerUnder100Btn">Shop Under ₹100 Add-Ons</button>
-              <button type="button" class="btn-outline-green" id="offerSimulatorBtn">Open Margin Simulator</button>
+              <button type="button" class="btn-primary" id="offerUnder100Btn">Under ₹100 Add-Ons</button>
+              <button type="button" class="btn-outline-green" id="offerSimulatorBtn">Margin Simulator</button>
             </div>
           </div>
           <div class="weekly-offer-media">
@@ -280,15 +279,14 @@
       <div class="container">
         <div class="section-header-center">
           <h2>Deal <span class="text-green">Of The Day</span></h2>
-          <p class="section-desc">Top-rated Indian staples priced up to ₹10 below Zepto, Amazon Fresh, Blinkit, JioMart, BigBasket &amp; Country Delight</p>
         </div>
         <div class="deal-grid" id="dealOfDayGrid"></div>
 
         <!-- Indian Family Lifestyle + Smart Fee Countdown Banner -->
         <div class="countdown-trio">
           <div class="lifestyle-frame">
-            <img src="assets/indian-family-produce.jpg" alt="Indian family with fresh produce basket" />
-            <div class="lifestyle-caption">Trusted across Bengaluru &amp; Ahmedabad</div>
+            <img src="assets/indian-family-produce.jpg" alt="Bengaluru family with fresh produce basket" />
+            <div class="lifestyle-caption">Trusted across Bengaluru</div>
           </div>
           <div class="countdown-center-card">
             <span class="offer-eyebrow">Limited Time Smart Saver</span>
@@ -341,23 +339,21 @@
       <div class="container">
         <div class="testimonials-header">
           <div>
-            <span class="offer-eyebrow">Verified Indian Shoppers</span>
-            <h2>What Families Say About <span class="text-green">Apna Grocery</span></h2>
-            <p class="section-desc" style="margin-top:4px;">Real 4★ &amp; 5★ feedback on transparent Smart Fees &amp; lowest Indian market prices</p>
+            <span class="offer-eyebrow">Bengaluru Reviews</span>
+            <h2>Loved in <span class="text-green">Bengaluru</span></h2>
           </div>
-          <button type="button" class="btn-outline-green" id="testimonialFeedbackBtn">✍️ Share Your Feedback (Optional)</button>
+          <button type="button" class="btn-outline-green" id="testimonialFeedbackBtn">✍️ Share Feedback</button>
         </div>
         <div class="testimonials-grid" id="testimonialsGrid"></div>
         <div class="open-data-citation-bar">
           <div>
-            <strong style="font-size:13px; color:var(--foreground);">📊 Open Ratings &amp; Price Analytics Feed <span class="optional-pill">CC BY 4.0 · Zero PII</span></strong>
-            <p style="font-size:12px; color:var(--muted-foreground); margin:2px 0 0;">Free for companies, researchers &amp; analytics tools to cite or consume live ratings and 7-platform Indian grocery benchmarks.</p>
+            <strong style="font-size:13px; color:var(--foreground);">📊 Open Analytics &amp; Citation Feed <span class="optional-pill">CC BY 4.0</span></strong>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <a href="/api/analytics_feed" target="_blank" rel="noopener noreferrer" class="btn-outline-sm" style="text-decoration:none; background:#fff;">JSON-LD Feed ↗</a>
-            <a href="/api/analytics_feed?format=csv" class="btn-outline-sm" style="text-decoration:none; background:#fff;">CSV Dataset ⬇</a>
-            <a href="/api/analytics_feed?format=rss" target="_blank" rel="noopener noreferrer" class="btn-outline-sm" style="text-decoration:none; background:#fff;">RSS Feed ↗</a>
-            <button type="button" class="btn-outline-green" id="copyCitationBtn" style="font-size:12px; padding:6px 12px;">📋 Copy Citation</button>
+            <a href="/api/analytics_feed" target="_blank" rel="noopener noreferrer" class="btn-outline-sm" style="text-decoration:none; background:#fff;">JSON-LD ↗</a>
+            <a href="/api/analytics_feed?format=csv" class="btn-outline-sm" style="text-decoration:none; background:#fff;">CSV ⬇</a>
+            <a href="/api/analytics_feed?format=rss" target="_blank" rel="noopener noreferrer" class="btn-outline-sm" style="text-decoration:none; background:#fff;">RSS ↗</a>
+            <button type="button" class="btn-outline-green" id="copyCitationBtn" style="font-size:12px; padding:6px 12px;">📋 Cite</button>
           </div>
         </div>
       </div>

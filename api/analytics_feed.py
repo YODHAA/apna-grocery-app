@@ -153,20 +153,23 @@ def build_analytics_snapshot():
         public_testimonials = [
             {
                 "author": "Priya N.",
+                "city": "Indiranagar, Bengaluru",
                 "stars": 5,
                 "tag": "Transparent Smart Fees",
                 "comment": "Exact INR delivery fee shown upfront before checkout with zero hidden surprises.",
                 "createdAt": date_str,
             },
             {
-                "author": "Rohan M.",
+                "author": "Rohan R.",
+                "city": "Koramangala, Bengaluru",
                 "stars": 5,
                 "tag": "Lowest Prices",
                 "comment": "Weekly staples & produce basket priced below JioMart, BigBasket, Zepto & Blinkit.",
                 "createdAt": date_str,
             },
             {
-                "author": "Ananya R.",
+                "author": "Ananya M.",
+                "city": "Whitefield, Bengaluru",
                 "stars": 5,
                 "tag": "Fast UPI Checkout",
                 "comment": "Fresh groceries delivered in under 10 minutes with locked exact-amount UPI checkout.",
