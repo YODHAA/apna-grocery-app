@@ -1037,11 +1037,9 @@
         <button type="button" class="btn-outline-green" id="userLogoutBtn" style="width:100%;">Sign Out</button>
       `;
       document.getElementById("userLogoutBtn").addEventListener("click", () => {
-        state.user = null;
-        saveJSON(STORAGE_USER_KEY, null);
-        renderUserLabel();
+        switchActiveUserContext(null);
         renderAuthModalState();
-        showToast("Signed out — guest checkout remains available.");
+        showToast("Signed out — cart & payment session cleared for privacy.");
       });
     } else {
       socialSection.style.display = "block";
@@ -1283,11 +1281,28 @@
     const loadMoreWrap = document.getElementById("loadMoreWrap");
     const loadMoreBtn = document.getElementById("loadMoreBtn");
 
-    document.getElementById("activeCategoryTitle").innerHTML =
-      state.activeCategory === "All"
-        ? `Featured <span class="text-green">Products</span>`
-        : `${escapeHtml(state.activeCategory)} <span class="text-green">Essentials</span>`;
-    document.getElementById("visibleCountPill").textContent = `Showing ${visibleList.length} of ${list.length} items · Lowest Price Guaranteed (₹1–₹10 lower)`;
+    const isSearching = Boolean(state.searchQuery.trim());
+    document.body.classList.toggle("is-searching", isSearching);
+
+    document.getElementById("activeCategoryTitle").innerHTML = isSearching
+      ? `Search: <span class="text-green">“${escapeHtml(state.searchQuery.trim())}”</span> <button type="button" class="btn-outline-sm" id="clearSearchInlineBtn" style="margin-left:8px; font-size:11.5px; vertical-align:middle;">✕ Clear</button>`
+      : state.activeCategory === "All"
+      ? `Featured <span class="text-green">Products</span>`
+      : `${escapeHtml(state.activeCategory)} <span class="text-green">Essentials</span>`;
+    document.getElementById("visibleCountPill").textContent = isSearching
+      ? `Showing ${visibleList.length} of ${list.length} matching products`
+      : `Showing ${visibleList.length} of ${list.length} items · Lowest Price Guaranteed (₹1–₹10 lower)`;
+
+    const clearInlineBtn = document.getElementById("clearSearchInlineBtn");
+    if (clearInlineBtn) {
+      clearInlineBtn.addEventListener("click", () => {
+        state.searchQuery = "";
+        const sInp = document.getElementById("searchInput");
+        if (sInp) sInp.value = "";
+        state.visibleLimit = 24;
+        renderProducts();
+      });
+    }
 
     if (list.length > visibleList.length) {
       loadMoreWrap.hidden = false;
@@ -2262,7 +2277,12 @@
     document.getElementById("darkstoreSelect").addEventListener("change", (e) => handleDarkstoreSwitch(e.target.value));
     document.getElementById("searchInput").addEventListener("input", (e) => {
       state.searchQuery = e.target.value;
+      state.visibleLimit = 24;
+      if (state.activeView !== "shop") switchView("shop");
       renderProducts();
+      if (state.searchQuery.trim()) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     });
 
     document.getElementById("categoryRail").addEventListener("click", (e) => {
