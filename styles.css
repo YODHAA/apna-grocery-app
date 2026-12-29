@@ -1669,10 +1669,30 @@ body {
   display: flex;
   gap: 14px;
   overflow-x: auto;
-  scroll-snap-type: x mandatory;
   padding-bottom: 12px;
+  cursor: pointer;
   scrollbar-width: thin;
   scrollbar-color: var(--primary-border) var(--secondary);
+}
+
+.testimonials-rail-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+  margin-bottom: 10px;
+}
+
+.testimonials-rail-status.is-paused {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
 }
 
 .testimonials-grid::-webkit-scrollbar {

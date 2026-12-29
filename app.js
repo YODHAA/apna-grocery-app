@@ -543,11 +543,11 @@
       if (combined.length < 3) combined.push(d);
     }
 
-    // Keep ALL verified positive feedback in newest-first order inside a scrollable rail
+    // Keep ALL verified positive feedback in newest-first order inside a 50s auto-scrolling horizontal rail
     grid.innerHTML = combined
       .map(
         (t, idx) => `
-        <article class="testimonial-card">
+        <article class="testimonial-card" title="Tap to pause & read">
           <div class="testimonial-stars">
             <span>${"★".repeat(t.stars)}${"☆".repeat(5 - t.stars)}</span>
             <div style="display:flex; gap:4px; align-items:center;">
@@ -567,6 +567,8 @@
       `
       )
       .join("");
+
+    startTestimonialsAutoScroll(grid);
     const ldScript = document.getElementById("apnaSchemaJsonLd");
     if (ldScript) {
       const avg = state.liveRatingSummary.averageRating || "4.9";
@@ -592,6 +594,76 @@
         })),
       });
     }
+  }
+
+  let testimonialsRafId = null;
+  let testimonialsPaused = false;
+  let testimonialsBound = false;
+
+  function startTestimonialsAutoScroll(grid) {
+    if (!grid) return;
+    if (testimonialsRafId) {
+      cancelAnimationFrame(testimonialsRafId);
+      testimonialsRafId = null;
+    }
+
+    let statusPill = document.getElementById("testimonialsRailStatus");
+    if (!statusPill && grid.parentElement) {
+      statusPill = document.createElement("div");
+      statusPill.id = "testimonialsRailStatus";
+      statusPill.className = "testimonials-rail-status";
+      grid.parentElement.insertBefore(statusPill, grid);
+    }
+
+    const updatePill = () => {
+      if (!statusPill) return;
+      statusPill.classList.toggle("is-paused", testimonialsPaused);
+      statusPill.textContent = testimonialsPaused
+        ? "⏸ Paused to read · Tap any card to resume auto-scroll"
+        : "▶ Auto-scrolling all feedback (50s loop) · Tap any card to pause & read";
+    };
+    updatePill();
+
+    if (!testimonialsBound) {
+      testimonialsBound = true;
+      grid.addEventListener("click", () => {
+        testimonialsPaused = !testimonialsPaused;
+        updatePill();
+      });
+      grid.addEventListener("mouseenter", () => {
+        grid.dataset.hoverPaused = "1";
+      });
+      grid.addEventListener("mouseleave", () => {
+        delete grid.dataset.hoverPaused;
+      });
+      grid.addEventListener("touchstart", () => {
+        testimonialsPaused = true;
+        updatePill();
+      }, { passive: true });
+    }
+
+    let lastTime = performance.now();
+    let floatScroll = grid.scrollLeft;
+
+    const tick = (now) => {
+      const dt = Math.min(100, now - lastTime);
+      lastTime = now;
+      const maxScroll = grid.scrollWidth - grid.clientWidth;
+
+      if (!testimonialsPaused && !grid.dataset.hoverPaused && maxScroll > 4) {
+        // Complete full horizontal scroll loop in ~50 seconds
+        const pxPerMs = maxScroll / 50000;
+        floatScroll += pxPerMs * dt;
+        if (floatScroll >= maxScroll) {
+          floatScroll = 0;
+        }
+        grid.scrollLeft = floatScroll;
+      } else {
+        floatScroll = grid.scrollLeft;
+      }
+      testimonialsRafId = requestAnimationFrame(tick);
+    };
+    testimonialsRafId = requestAnimationFrame(tick);
   }
 
   async function syncRatingsFromBackend() {
