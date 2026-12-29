@@ -74,6 +74,7 @@
   }
 
   function switchActiveUserContext(newUser) {
+    const prevGuestCart = !state.user && newUser && newUser.email ? { ...state.cart } : null;
     state.user = newUser || null;
     if (state.user) {
       saveJSON(STORAGE_USER_KEY, state.user);
@@ -82,6 +83,11 @@
     }
     // Reload strictly this user's own isolated cart, orders, address & payment preference
     state.cart = loadJSON(scopedKey("apna_cart", state.user), {});
+    if (prevGuestCart && Object.keys(prevGuestCart).length > 0 && Object.keys(state.cart).length === 0) {
+      state.cart = prevGuestCart;
+      saveCartForCurrentUser();
+      saveJSON(scopedKey("apna_cart", null), {});
+    }
     state.orders = loadJSON(scopedKey("apna_orders", state.user), []);
     state.savedAddress = loadJSON(scopedKey("apna_addr", state.user), null);
     state.paymentMethod = loadJSON(scopedKey("apna_paymethod", state.user), "UPI");
@@ -89,7 +95,16 @@
     updateStoreLabels();
     renderAll();
     syncOrdersFromBackend();
-    syncUserStateFromBackend();
+    syncUserStateFromBackend().then(() => {
+      const oauthPending = localStorage.getItem("apna_pending_checkout_after_oauth") === "1";
+      if (state.user && state.user.email && (state.pendingCheckoutAfterLogin || oauthPending)) {
+        state.pendingCheckoutAfterLogin = false;
+        localStorage.removeItem("apna_pending_checkout_after_oauth");
+        if (!getBreakdown().isEmpty) {
+          openCheckoutModal();
+        }
+      }
+    });
   }
 
   let activitySyncTimer = null;
@@ -143,6 +158,7 @@
     priceAlerts: [],
     priceAlertFilter: "all",
     priceAlertBannerDismissed: false,
+    pendingCheckoutAfterLogin: false,
     selectedStoreId: DARKSTORES[0] ? DARKSTORES[0].id : "hub_1",
     savedAddress: loadJSON(scopedKey("apna_addr", initialUser), null),
     addrLabel: "Home",
@@ -1544,6 +1560,11 @@
     footer.hidden = false;
     document.getElementById("footerExactTotal").textContent = SmartFee.formatINR(breakdown.grandTotal);
     document.getElementById("checkoutBtnTotal").textContent = SmartFee.formatINR(breakdown.grandTotal);
+    const checkoutRightEl = document.querySelector("#proceedCheckoutBtn .checkout-btn-right");
+    if (checkoutRightEl) {
+      checkoutRightEl.textContent =
+        state.user && state.user.email ? "Checkout & UPI Pay →" : "🔒 Sign In to Checkout →";
+    }
 
     const savingsHtml =
       breakdown.totalSavings > 0
@@ -1985,9 +2006,32 @@
     }
   }
 
+  function requireLoginForCheckout() {
+    state.pendingCheckoutAfterLogin = true;
+    localStorage.setItem("apna_pending_checkout_after_oauth", "1");
+    closeCartDrawer();
+    openAuthModal();
+    const b = document.getElementById("authStatusBanner");
+    if (b) {
+      b.hidden = false;
+      b.innerHTML = `
+        <div style="background:#fffbeb; border:1px solid #f59e0b; border-radius:10px; padding:10px 12px; font-size:12.5px; color:#78350f; margin-bottom:10px;">
+          <strong style="display:block; margin-bottom:3px;">🔒 Login Required for Checkout</strong>
+          <span>Please sign in with Google or your registered Email ID to proceed to payment. Your cart is safely saved!</span>
+        </div>
+      `;
+    }
+    showToast("🔒 Please sign in to proceed to checkout.");
+  }
+
   function openCheckoutModal() {
     const displayed = getBreakdown();
     if (displayed.isEmpty) return;
+
+    if (!state.user || !state.user.email) {
+      requireLoginForCheckout();
+      return;
+    }
 
     const finalPayload = SmartFee.calculateSmartFees(getCartItems(), {
       rainSurgeActive: state.rainSurgeActive,
@@ -2070,6 +2114,10 @@
   }
 
   async function completeOrder(paymentMeta) {
+    if (!state.user || !state.user.email) {
+      requireLoginForCheckout();
+      return;
+    }
     const displayed = getBreakdown();
     if (displayed.isEmpty) return;
     const finalPayload = SmartFee.calculateSmartFees(getCartItems(), {

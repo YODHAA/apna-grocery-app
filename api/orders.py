@@ -104,23 +104,30 @@ class handler(BaseHTTPRequestHandler):
             self._send(400, {"error": "Invalid JSON body"})
             return
 
+        email = str(order.get("customerEmail") or "").strip().lower()
+        if not email or "@" not in email:
+            self._send(401, {"ok": False, "code": "AUTH_REQUIRED", "error": "Login required to place an order."})
+            return
+
         url, token = get_redis_config()
         if not url or not token:
             self._send(201, {"ok": True, "storage": "local-fallback", "orderId": order.get("orderId")})
             return
 
         try:
+            if not redis_cmd(["HEXISTS", "grocery:users", email]):
+                self._send(401, {"ok": False, "code": "NOT_REGISTERED", "error": "Only registered signed-in users can place orders."})
+                return
+
             order_json = json.dumps(order, ensure_ascii=False)
             # 1. Save to Admin global ledger
             redis_cmd(["LPUSH", "grocery:orders", order_json])
             redis_cmd(["LTRIM", "grocery:orders", 0, 199])
 
             # 2. Save to this specific user's private isolated Redis list
-            email = str(order.get("customerEmail") or "").strip().lower()
-            if email and "@" in email:
-                user_key = f"grocery:orders:user:{email}"
-                redis_cmd(["LPUSH", user_key, order_json])
-                redis_cmd(["LTRIM", user_key, 0, 49])
+            user_key = f"grocery:orders:user:{email}"
+            redis_cmd(["LPUSH", user_key, order_json])
+            redis_cmd(["LTRIM", user_key, 0, 49])
 
             self._send(201, {"ok": True, "storage": "upstash-redis", "isolated": True, "orderId": order.get("orderId")})
         except Exception as exc:

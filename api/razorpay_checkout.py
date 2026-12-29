@@ -168,6 +168,27 @@ class handler(BaseHTTPRequestHandler):
             self._send(400, {"error": "Invalid JSON body"})
             return
 
+        customer = body.get("customer") or {}
+        cust_email = str(customer.get("email") or "").strip().lower()[:100]
+        if not cust_email or "@" not in cust_email:
+            self._send(401, {
+                "error": "Login required before checkout. Please sign in with your registered Apna Grocery account.",
+                "code": "AUTH_REQUIRED",
+            })
+            return
+
+        url_r, tok_r = get_redis_config()
+        if url_r and tok_r:
+            try:
+                if not redis_cmd(["HEXISTS", "grocery:users", cust_email]):
+                    self._send(401, {
+                        "error": "Only signed-in registered users can proceed to checkout. Please sign up or sign in first.",
+                        "code": "NOT_REGISTERED",
+                    })
+                    return
+            except Exception:
+                pass
+
         calc = compute_authoritative_total(
             body.get("items") or [],
             price_factor=body.get("storePriceFactor", 1.0),
