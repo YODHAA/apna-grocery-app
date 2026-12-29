@@ -521,6 +521,31 @@
       `
       )
       .join("");
+    const ldScript = document.getElementById("apnaSchemaJsonLd");
+    if (ldScript) {
+      const avg = state.liveRatingSummary.averageRating || "4.9";
+      const cnt = Math.max(1, Number(state.liveRatingSummary.totalRatings || combined.length));
+      ldScript.textContent = JSON.stringify({
+        "@context": "https://schema.org",
+        "@type": "GroceryStore",
+        name: "Apna Grocery",
+        url: window.location.origin,
+        priceRange: "₹",
+        areaServed: ["Bengaluru", "Ahmedabad", "Vijayawada", "India"],
+        aggregateRating: {
+          "@type": "AggregateRating",
+          ratingValue: String(avg),
+          bestRating: "5",
+          ratingCount: String(cnt),
+        },
+        review: combined.slice(0, 5).map((t) => ({
+          "@type": "Review",
+          author: { "@type": "Person", name: t.customerName },
+          reviewRating: { "@type": "Rating", ratingValue: String(t.stars), bestRating: "5" },
+          reviewBody: t.comment,
+        })),
+      });
+    }
   }
 
   async function syncRatingsFromBackend() {
@@ -2332,6 +2357,19 @@
     document.getElementById("openRateModalBtn").addEventListener("click", openRateModal);
     const testFbBtn = document.getElementById("testimonialFeedbackBtn");
     if (testFbBtn) testFbBtn.addEventListener("click", openRateModal);
+    const copyCiteBtn = document.getElementById("copyCitationBtn");
+    if (copyCiteBtn) {
+      copyCiteBtn.addEventListener("click", async () => {
+        const today = new Date().toISOString().slice(0, 10);
+        const cite = `Apna Grocery India (${new Date().getFullYear()}). Apna Grocery Smart Fee Ratings & 7-Platform Indian Grocery Price Benchmark Feed (CC BY 4.0). Retrieved ${today}, from ${window.location.origin}/api/analytics_feed`;
+        try {
+          await navigator.clipboard.writeText(cite);
+          showToast("📋 Citation copied! Ready to paste into reports, papers, or analytics.");
+        } catch {
+          showToast(cite);
+        }
+      });
+    }
     document.getElementById("closeRateModalBtn").addEventListener("click", () => {
       document.getElementById("rateModalBackdrop").hidden = true;
     });

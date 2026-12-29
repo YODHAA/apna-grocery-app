@@ -1717,6 +1717,19 @@ body {
   flex-shrink: 0;
 }
 
+.open-data-citation-bar {
+  margin-top: 18px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 @media (max-width: 900px) {
   .testimonials-grid {
     grid-template-columns: 1fr;
