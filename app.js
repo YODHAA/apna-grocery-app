@@ -15,6 +15,7 @@
   const STORAGE_USER_KEY = "grocery_user_profile_v1";
   const STORAGE_RATINGS_KEY = "grocery_customer_ratings_v1";
   const STORAGE_ADDR_KEY = "grocery_saved_address_v1";
+  const STORAGE_PRICE_HISTORY_KEY = "apna_price_history_v1";
 
   const state = {
     activeView: "shop", // "shop" | "simulator"
@@ -25,6 +26,9 @@
     oosDemoOnly: false,
     sortBy: "featured",
     visibleLimit: 24,
+    priceAlerts: [],
+    priceAlertFilter: "all",
+    priceAlertBannerDismissed: false,
     selectedStoreId: DARKSTORES[0] ? DARKSTORES[0].id : "hub_1",
     savedAddress: loadJSON(STORAGE_ADDR_KEY, null),
     addrLabel: "Home",
@@ -140,19 +144,72 @@
       if (!res.ok) return;
       const data = await res.json();
       const overrides = data.overrides || {};
+      const localHistory = loadJSON(STORAGE_PRICE_HISTORY_KEY, {});
+      const alertMap = new Map();
       let updated = 0;
+
+      // 1. Apply server 6-hour sync overrides & record server-detected drops/increases
       for (let i = 0; i < BASE_PRODUCTS.length; i++) {
         const p = BASE_PRODUCTS[i];
+        const baselinePrice = p.price;
         const ov = overrides[p.id];
         if (ov && typeof ov.price === "number") {
           p.price = ov.price;
+          if (typeof ov.previousPrice === "number") p.previousPrice = ov.previousPrice;
+          else p.previousPrice = baselinePrice;
           if (ov.competitorName) p.competitorName = ov.competitorName;
           if (typeof ov.competitorPrice === "number") p.competitorPrice = ov.competitorPrice;
           if (ov.competitorPrices) p.competitorPrices = ov.competitorPrices;
           if (typeof ov.undercut === "number") p.undercut = ov.undercut;
+          p.priceDelta = typeof ov.priceDelta === "number" ? ov.priceDelta : p.price - p.previousPrice;
+          p.priceDirection = ov.direction || (p.priceDelta < 0 ? "drop" : p.priceDelta > 0 ? "increase" : "unchanged");
           updated++;
         }
+
+        // 2. Also compare against the user's own local price history (detects both drops & increases across visits!)
+        const lastSeen = localHistory[p.id];
+        if (typeof lastSeen === "number" && lastSeen !== p.price && !p.priceDelta) {
+          p.previousPrice = lastSeen;
+          p.priceDelta = p.price - lastSeen;
+          p.priceDirection = p.priceDelta < 0 ? "drop" : "increase";
+        }
+
+        if (p.priceDelta && p.priceDelta !== 0) {
+          alertMap.set(p.id, {
+            id: p.id,
+            name: p.name,
+            weight: p.weight,
+            category: p.category,
+            image: p.image,
+            previousPrice: p.previousPrice,
+            newPrice: p.price,
+            delta: p.priceDelta,
+            direction: p.priceDelta < 0 ? "drop" : "increase",
+            competitorName: p.competitorName,
+            competitorPrice: p.competitorPrice,
+            note: (ov && ov.note) || "Detected vs previous price history",
+            updatedAt: (ov && ov.updatedAt) || data.lastSyncedAt || "",
+          });
+        }
       }
+
+      // Include any server-provided priceAlerts list entries
+      (data.priceAlerts || []).forEach((a) => {
+        if (!alertMap.has(a.id)) {
+          const prod = BASE_PRODUCTS.find((x) => x.id === a.id);
+          alertMap.set(a.id, { ...a, image: prod ? prod.image : "" });
+        }
+      });
+
+      state.priceAlerts = Array.from(alertMap.values()).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+
+      // Save current snapshot as user's local price history for future comparisons
+      const nextHistory = {};
+      for (let i = 0; i < BASE_PRODUCTS.length; i++) {
+        nextHistory[BASE_PRODUCTS[i].id] = BASE_PRODUCTS[i].price;
+      }
+      saveJSON(STORAGE_PRICE_HISTORY_KEY, nextHistory);
+
       const metaEl = document.getElementById("livePriceSyncMeta");
       if (metaEl) {
         const ts = formatIstShort(data.lastSyncedAt);
@@ -160,12 +217,129 @@
           ? `· 🔄 Auto-synced every 6h (Last: ${ts} · 0 above rivals)`
           : `· 🔄 Auto-checked every 6h (0 above rivals)`;
       }
-      if (updated > 0) {
+      renderPriceAlertsBanner();
+      if (updated > 0 || state.priceAlerts.length > 0) {
         renderAll();
       }
     } catch {
       // Static local preview fallback
     }
+  }
+
+  function renderPriceAlertsBanner() {
+    const count = state.priceAlerts.length;
+    const drops = state.priceAlerts.filter((a) => a.direction === "drop");
+    const increases = state.priceAlerts.filter((a) => a.direction === "increase");
+
+    const badge = document.getElementById("priceAlertsCountBadge");
+    if (badge) badge.textContent = String(count);
+    const mobLabel = document.getElementById("mobileAlertsLabel");
+    if (mobLabel) mobLabel.textContent = count > 0 ? `Alerts (${count})` : "Alerts";
+
+    const wrap = document.getElementById("priceAlertBannerWrap");
+    const banner = document.getElementById("priceAlertBanner");
+    if (!wrap || !banner) return;
+
+    if (count === 0 || state.priceAlertBannerDismissed) {
+      wrap.hidden = true;
+      return;
+    }
+
+    const topAlert = state.priceAlerts[0];
+    const topText =
+      topAlert.direction === "drop"
+        ? `<strong>${escapeHtml(topAlert.name)}</strong> dropped ${SmartFee.formatINR(topAlert.previousPrice)} → <strong>${SmartFee.formatINR(topAlert.newPrice)}</strong> (↓ ${SmartFee.formatINR(Math.abs(topAlert.delta))})`
+        : `<strong>${escapeHtml(topAlert.name)}</strong> updated ${SmartFee.formatINR(topAlert.previousPrice)} → <strong>${SmartFee.formatINR(topAlert.newPrice)}</strong> (↑ ${SmartFee.formatINR(Math.abs(topAlert.delta))})`;
+
+    banner.className = `price-alert-banner${drops.length === 0 && increases.length > 0 ? " has-increase-only" : ""}`;
+    banner.innerHTML = `
+      <div class="price-alert-chips">
+        ${drops.length > 0 ? `<span class="price-delta-pill is-drop" style="margin-top:0;">📉 ${drops.length} Price Drop${drops.length > 1 ? "s" : ""}</span>` : ""}
+        ${increases.length > 0 ? `<span class="price-delta-pill is-up" style="margin-top:0;">📈 ${increases.length} Price Increase${increases.length > 1 ? "s" : ""}</span>` : ""}
+        <span>${topText}</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <button type="button" class="btn-outline-sm" id="bannerViewAlertsBtn" style="background:#fff;">View All (${count}) →</button>
+        <button type="button" class="icon-close" id="bannerDismissAlertsBtn" aria-label="Dismiss price alert" style="width:26px; height:26px; font-size:12px;">✕</button>
+      </div>
+    `;
+    wrap.hidden = false;
+
+    const viewBtn = document.getElementById("bannerViewAlertsBtn");
+    if (viewBtn) viewBtn.addEventListener("click", openPriceAlertsModal);
+    const disBtn = document.getElementById("bannerDismissAlertsBtn");
+    if (disBtn) {
+      disBtn.addEventListener("click", () => {
+        state.priceAlertBannerDismissed = true;
+        wrap.hidden = true;
+      });
+    }
+  }
+
+  function openPriceAlertsModal() {
+    const body = document.getElementById("priceAlertsModalBody");
+    const drops = state.priceAlerts.filter((a) => a.direction === "drop");
+    const increases = state.priceAlerts.filter((a) => a.direction === "increase");
+    const filtered =
+      state.priceAlertFilter === "drop"
+        ? drops
+        : state.priceAlertFilter === "increase"
+        ? increases
+        : state.priceAlerts;
+
+    body.innerHTML = `
+      <div class="segmented-group" id="priceAlertsFilterTabs" style="margin-bottom:12px;">
+        <button type="button" class="seg-btn ${state.priceAlertFilter === "all" ? "active" : ""}" data-paf="all">All (${state.priceAlerts.length})</button>
+        <button type="button" class="seg-btn ${state.priceAlertFilter === "drop" ? "active" : ""}" data-paf="drop">📉 Drops (${drops.length})</button>
+        <button type="button" class="seg-btn ${state.priceAlertFilter === "increase" ? "active" : ""}" data-paf="increase">📈 Increases (${increases.length})</button>
+      </div>
+      ${
+        filtered.length === 0
+          ? `<div style="text-align:center; padding:24px 12px; color:var(--muted-foreground); font-size:13px;">
+              <strong>No ${state.priceAlertFilter === "increase" ? "price increases" : state.priceAlertFilter === "drop" ? "price drops" : "price movements"} right now.</strong>
+              <p style="margin-top:6px;">Apna Grocery automatically checks live Indian prices every 6 hours and flags every drop or increase here.</p>
+            </div>`
+          : `<div style="display:flex; flex-direction:column; gap:8px;">
+              ${filtered
+                .map((a) => {
+                  const isDrop = a.direction === "drop";
+                  const qty = state.cart[a.id] || 0;
+                  return `
+                    <div class="price-alert-row ${isDrop ? "is-drop" : "is-up"}">
+                      <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+                        ${a.image ? `<img src="${escapeHtml(a.image)}" alt="${escapeHtml(a.name)}" style="width:42px; height:42px; border-radius:8px; object-fit:cover; border:1px solid var(--border); flex-shrink:0;" />` : ""}
+                        <div style="min-width:0;">
+                          <strong style="font-size:13px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(a.name)}</strong>
+                          <div style="font-size:11.5px; color:var(--muted-foreground);">
+                            Was <span style="text-decoration:line-through;">${SmartFee.formatINR(a.previousPrice)}</span> → <strong style="color:var(--foreground);">${SmartFee.formatINR(a.newPrice)}</strong>
+                            <span class="price-delta-pill ${isDrop ? "is-drop" : "is-up"}" style="margin-left:4px; margin-top:0;">${isDrop ? `📉 −${SmartFee.formatINR(Math.abs(a.delta))}` : `📈 +${SmartFee.formatINR(Math.abs(a.delta))}`}</span>
+                          </div>
+                          <div style="font-size:10.5px; color:var(--subtle-ink); margin-top:2px;">${escapeHtml(a.note || "")}</div>
+                        </div>
+                      </div>
+                      ${
+                        qty > 0
+                          ? `<div class="qty-stepper"><button type="button" class="qty-btn" data-action="dec" data-id="${escapeHtml(a.id)}">−</button><span class="qty-val">${qty}</span><button type="button" class="qty-btn" data-action="inc" data-id="${escapeHtml(a.id)}">+</button></div>`
+                          : `<button type="button" class="addon-add-btn" data-action="inc" data-id="${escapeHtml(a.id)}">+ Add</button>`
+                      }
+                    </div>
+                  `;
+                })
+                .join("")}
+            </div>`
+      }
+    `;
+
+    const tabs = document.getElementById("priceAlertsFilterTabs");
+    if (tabs) {
+      tabs.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-paf]");
+        if (!btn) return;
+        state.priceAlertFilter = btn.dataset.paf;
+        openPriceAlertsModal();
+      });
+    }
+    document.getElementById("priceAlertsModalBackdrop").hidden = false;
   }
 
   function getActiveProducts() {
@@ -731,6 +905,13 @@
             </div>
             <h3 class="product-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</h3>
             <div class="product-weight">${escapeHtml(p.weight)} · ⚡ ${p.deliveryMins} mins</div>
+            ${
+              p.priceDelta && p.priceDelta < 0
+                ? `<div class="price-delta-pill is-drop">📉 Price Dropped ${SmartFee.formatINR(Math.abs(p.priceDelta))} (was ${SmartFee.formatINR(p.previousPrice)})</div>`
+                : p.priceDelta && p.priceDelta > 0
+                ? `<div class="price-delta-pill is-up">📈 Price Up ${SmartFee.formatINR(Math.abs(p.priceDelta))} (was ${SmartFee.formatINR(p.previousPrice)})</div>`
+                : ""
+            }
             <button type="button" class="price-match-badge" data-compare-id="${escapeHtml(p.id)}" title="Compare prices across Zepto, Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket & Country Delight">
               <span>↓ ₹${p.undercut} vs ${escapeHtml(p.competitorName)} (₹${p.competitorPrice})</span>
               <span class="price-match-compare-cta">· Compare ${p.competitorPrices ? Object.keys(p.competitorPrices).length : 7} ▾</span>
@@ -960,8 +1141,26 @@
         : "";
 
     const cartItems = getCartItems();
+    const cartDrops = cartItems.filter((it) => it.priceDelta && it.priceDelta < 0);
+    const cartUps = cartItems.filter((it) => it.priceDelta && it.priceDelta > 0);
+    const cartPriceAlertHtml = [
+      cartDrops.length > 0
+        ? `<div class="cart-price-alert-box is-drop">
+            <strong>📉 Price Drop Alert on ${cartDrops.length} Cart Item${cartDrops.length > 1 ? "s" : ""}!</strong>
+            <span>You're saving an extra <strong>${SmartFee.formatINR(cartDrops.reduce((s, it) => s + Math.abs(it.priceDelta) * it.qty, 0))}</strong> vs previous price history.</span>
+          </div>`
+        : "",
+      cartUps.length > 0
+        ? `<div class="cart-price-alert-box is-up">
+            <strong>📈 Price Update on ${cartUps.length} Cart Item${cartUps.length > 1 ? "s" : ""}</strong>
+            <span>${escapeHtml(cartUps[0].name)} changed +${SmartFee.formatINR(Math.abs(cartUps[0].priceDelta))} vs history (still lowest across all 7 apps).</span>
+          </div>`
+        : "",
+    ].join("");
+
     const itemsHtml = `
       <div class="drawer-card">
+        ${cartPriceAlertHtml}
         ${cartItems
           .map(
             (it) => `
@@ -1752,6 +1951,10 @@
         if (cmpBackdrop && !cmpBackdrop.hidden && e.target.closest("#compareModalBody")) {
           openCompareModal(act.dataset.id);
         }
+        const paBackdrop = document.getElementById("priceAlertsModalBackdrop");
+        if (paBackdrop && !paBackdrop.hidden && e.target.closest("#priceAlertsModalBody")) {
+          openPriceAlertsModal();
+        }
         return;
       }
 
@@ -2094,6 +2297,16 @@
     document.getElementById("closeCompareModalBtn").addEventListener("click", () => {
       document.getElementById("compareModalBackdrop").hidden = true;
     });
+    ["openPriceAlertsBtn", "mobileAlertsBtn"].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.addEventListener("click", openPriceAlertsModal);
+    });
+    const closePaBtn = document.getElementById("closePriceAlertsModalBtn");
+    if (closePaBtn) {
+      closePaBtn.addEventListener("click", () => {
+        document.getElementById("priceAlertsModalBackdrop").hidden = true;
+      });
+    }
 
     // Open 7-App Price Comparison modal when clicking any product's price-match badge
     document.body.addEventListener("click", (e) => {
@@ -2132,7 +2345,7 @@
     });
 
     // Close modals on backdrop / Escape
-    ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop", "mapModalBackdrop", "compareModalBackdrop", "installModalBackdrop"].forEach((id) => {
+    ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop", "mapModalBackdrop", "compareModalBackdrop", "installModalBackdrop", "priceAlertsModalBackdrop"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) {
         el.addEventListener("click", (e) => {
@@ -2143,7 +2356,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         closeCartDrawer();
-        ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop", "mapModalBackdrop", "compareModalBackdrop", "installModalBackdrop"].forEach(
+        ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop", "mapModalBackdrop", "compareModalBackdrop", "installModalBackdrop", "priceAlertsModalBackdrop"].forEach(
           (id) => {
             const el = document.getElementById(id);
             if (el) el.hidden = true;

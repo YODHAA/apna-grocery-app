@@ -142,6 +142,7 @@ def run_price_sync(trigger_source="vercel-schedule-6h"):
             live_indexed.append((toks, rec))
 
     overrides = {}
+    price_alerts = []
     live_matches = 0
     auto_adjusted = 0
     violations_found = 0
@@ -150,6 +151,7 @@ def run_price_sync(trigger_source="vercel-schedule-6h"):
     for sku in catalog:
         sku_id = sku["id"]
         mrp = int(sku["mrp"])
+        base_catalog_price = int(sku["price"])
         comp_prices = dict(sku.get("competitorPrices") or {})
         prior = existing_overrides.get(sku_id)
 
@@ -159,7 +161,8 @@ def run_price_sync(trigger_source="vercel-schedule-6h"):
                 if rival in comp_prices and int(rval) < comp_prices[rival]:
                     comp_prices[rival] = int(rval)
 
-        cur_price = int(prior["price"]) if prior and "price" in prior else int(sku["price"])
+        previous_price = int(prior["previousPrice"]) if (prior and isinstance(prior.get("previousPrice"), int)) else base_catalog_price
+        cur_price = int(prior["price"]) if prior and "price" in prior else base_catalog_price
         matched_live_note = None
 
         # 2. Match against live Open Prices India records (with pack-size / MRP sanity bounds)
@@ -212,16 +215,42 @@ def run_price_sync(trigger_source="vercel-schedule-6h"):
             violations_found += 1
 
         actual_undercut = lowest_comp_price - enforced_price
-        if enforced_price != int(sku["price"]) or lowest_comp_price != int(sku["competitorPrice"]) or matched_live_note:
+        delta = enforced_price - previous_price
+        direction = "drop" if delta < 0 else ("increase" if delta > 0 else "unchanged")
+
+        if enforced_price != base_catalog_price or lowest_comp_price != int(sku["competitorPrice"]) or matched_live_note or delta != 0:
             overrides[sku_id] = {
                 "price": enforced_price,
+                "previousPrice": previous_price,
+                "priceDelta": delta,
+                "direction": direction,
                 "competitorName": lowest_rival,
                 "competitorPrice": lowest_comp_price,
                 "competitorPrices": comp_prices,
                 "undercut": actual_undercut,
-                "note": matched_live_note or "Verified lowest across all 7 apps",
+                "note": matched_live_note or (prior.get("note") if prior else "Verified lowest across all 7 apps"),
                 "updatedAt": now_ist.isoformat(),
             }
+            if delta != 0:
+                price_alerts.append({
+                    "id": sku_id,
+                    "name": sku["name"],
+                    "weight": sku["weight"],
+                    "category": sku["category"],
+                    "previousPrice": previous_price,
+                    "newPrice": enforced_price,
+                    "delta": delta,
+                    "direction": direction,
+                    "competitorName": lowest_rival,
+                    "competitorPrice": lowest_comp_price,
+                    "note": overrides[sku_id]["note"],
+                    "updatedAt": now_ist.isoformat(),
+                })
+
+    # Sort alerts: biggest absolute rupee movements first
+    price_alerts.sort(key=lambda x: abs(x["delta"]), reverse=True)
+    drops_count = sum(1 for a in price_alerts if a["direction"] == "drop")
+    increases_count = sum(1 for a in price_alerts if a["direction"] == "increase")
 
     meta = {
         "lastSyncedAt": now_ist.isoformat(),
@@ -235,6 +264,9 @@ def run_price_sync(trigger_source="vercel-schedule-6h"):
         "autoAdjustedCount": auto_adjusted,
         "liveInternetMatches": live_matches,
         "activeOverrides": len(overrides),
+        "dropsCount": drops_count,
+        "increasesCount": increases_count,
+        "priceAlerts": price_alerts[:40],
         "matchedSamples": matched_samples,
         "sources": sources,
     }

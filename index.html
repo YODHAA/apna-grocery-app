@@ -41,6 +41,7 @@
         <button type="button" class="nav-link active" data-view="shop">Home</button>
         <button type="button" class="nav-link" data-scroll="categoriesSection">Categories</button>
         <button type="button" class="nav-link" id="openFeeRulesNavBtn">Smart Fee</button>
+        <button type="button" class="nav-link" id="openPriceAlertsBtn">🔔 Alerts <span class="count-chip" id="priceAlertsCountBadge">0</span></button>
         <button type="button" class="nav-link" id="openOrdersNavBtn">Orders <span class="count-chip" id="ordersCountBadge">0</span></button>
         <a href="admin.html" class="nav-link" style="text-decoration:none;">Admin Portal ↗</a>
       </nav>
@@ -93,6 +94,11 @@
   <!-- Darkstore Price-Shift Alert (Pillar #10: Hyperlocal Price Dispersion Guard) -->
   <div class="container" id="darkstoreAlertWrap" hidden>
     <div class="inline-alert-amber" id="darkstoreAlertBox" role="status"></div>
+  </div>
+
+  <!-- Live Price Drop & Price Increase Alert Bar (Synced Across Desktop Webpage & Mobile App) -->
+  <div class="container" id="priceAlertBannerWrap" hidden>
+    <div class="price-alert-banner" id="priceAlertBanner" role="status"></div>
   </div>
 
   <!-- VIEW 1: SHOPPING STOREFRONT -->
@@ -412,8 +418,8 @@
     <button type="button" class="mb-item" id="mobileFeeBtn">
       <span class="mb-ico">⚡</span><span>Smart Fee</span>
     </button>
-    <button type="button" class="mb-item" data-view="simulator">
-      <span class="mb-ico">📊</span><span>Margin</span>
+    <button type="button" class="mb-item" id="mobileAlertsBtn">
+      <span class="mb-ico">🔔</span><span id="mobileAlertsLabel">Alerts</span>
     </button>
     <button type="button" class="mb-item mb-cart" id="mobileCartBtn">
       <span class="mb-ico">🛒</span>
@@ -700,6 +706,20 @@
         <button type="button" class="icon-close" id="closeCompareModalBtn" aria-label="Close">✕</button>
       </div>
       <div class="modal-body" id="compareModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Live Price Drop & Price Increase History Modal (100% Light, Synced Web & Mobile) -->
+  <div class="modal-backdrop" id="priceAlertsModalBackdrop" hidden>
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="priceAlertsModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="priceAlertsModalTitle">🔔 Live Price Drop &amp; Increase Alerts</h3>
+          <p class="modal-sub" id="priceAlertsModalSub">Tracked automatically from 6-hour live sync &amp; your price history</p>
+        </div>
+        <button type="button" class="icon-close" id="closePriceAlertsModalBtn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="priceAlertsModalBody"></div>
     </div>
   </div>
 

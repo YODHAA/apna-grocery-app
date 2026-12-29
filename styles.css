@@ -1557,7 +1557,104 @@ body {
   color: var(--foreground);
 }
 
+/* Live Price Drop & Price Increase Alerts (100% Light, Synced Web & Mobile) */
+.price-alert-banner {
+  margin-top: 10px;
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+  border-radius: 12px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--foreground);
+}
+
+.price-alert-banner.has-increase-only {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.price-alert-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.price-delta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  width: fit-content;
+  margin-top: 4px;
+}
+
+.price-delta-pill.is-drop {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+
+.price-delta-pill.is-up {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.price-alert-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+
+.price-alert-row.is-drop {
+  border-left: 3.5px solid #16a34a;
+}
+
+.price-alert-row.is-up {
+  border-left: 3.5px solid #d97706;
+}
+
+.cart-price-alert-box {
+  border-radius: 11px;
+  padding: 10px 12px;
+  font-size: 12px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cart-price-alert-box.is-drop {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+}
+
+.cart-price-alert-box.is-up {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
 @media (max-width: 640px) {
+  .price-alert-banner {
+    padding: 9px 11px;
+    font-size: 12px;
+  }
   .btn-install-pill {
     padding: 6px 9px;
     font-size: 11.5px;
