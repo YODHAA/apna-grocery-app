@@ -1,15 +1,21 @@
 """
-Vercel Python Serverless Function — Grocery Orders & Lifetime Savings API
-Backed by Upstash Redis REST API (auto-configured via Vercel Marketplace env vars:
-UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN, or KV_REST_API_URL + KV_REST_API_TOKEN).
-Falls back cleanly with `{ persisted: "client" }` when running locally without Redis credentials.
+Vercel Python Serverless Function — Strictly User-Isolated Orders & Payments API
+Backed by Upstash Redis REST API (KV_REST_API_URL + KV_REST_API_TOKEN).
+
+Strict Privacy & Isolation Rules:
+- GET /api/orders?role=admin&passcode=ADMIN5050  -> Admin-only global orders list (`grocery:orders`)
+- GET /api/orders?email=<user_email>             -> Returns ONLY that specific user's private orders (`grocery:orders:user:<email>`)
+- GET /api/orders (no email, not admin)          -> Returns [] (NEVER exposes another user's orders or payments)
+- POST /api/orders                               -> Saves to user's isolated list + Admin ledger
 """
 
 from http.server import BaseHTTPRequestHandler
 import json
 import os
+import urllib.parse
 import urllib.request
-import urllib.error
+
+ADMIN_PASSCODE = os.environ.get("ADMIN_PASSCODE", "ADMIN5050")
 
 
 def get_redis_config():
@@ -38,12 +44,13 @@ def redis_cmd(args):
 
 class handler(BaseHTTPRequestHandler):
     def _send(self, status, body):
-        data = json.dumps(body).encode("utf-8")
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -52,20 +59,39 @@ class handler(BaseHTTPRequestHandler):
         self._send(204, {})
 
     def do_GET(self):
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        role = (qs.get("role") or [""])[0].strip().lower()
+        passcode = (qs.get("passcode") or [""])[0].strip()
+        email = (qs.get("email") or [""])[0].strip().lower()
+
         url, token = get_redis_config()
         if not url or not token:
             self._send(200, {"storage": "local-fallback", "orders": []})
             return
 
+        # 1. Admin global view (requires valid ADMIN5050 passcode)
+        if role == "admin":
+            if passcode != ADMIN_PASSCODE:
+                self._send(401, {"error": "Unauthorized admin orders request", "orders": []})
+                return
+            redis_key = "grocery:orders"
+        # 2. User-isolated private view (ONLY that email's orders)
+        elif email and "@" in email:
+            redis_key = f"grocery:orders:user:{email}"
+        # 3. Unauthenticated / no email -> NEVER return other users' orders
+        else:
+            self._send(200, {"storage": "upstash-redis", "isolated": True, "orders": []})
+            return
+
         try:
-            raw_list = redis_cmd(["LRANGE", "grocery:orders", 0, 29]) or []
+            raw_list = redis_cmd(["LRANGE", redis_key, 0, 49]) or []
             orders = []
             for entry in raw_list:
                 try:
                     orders.append(json.loads(entry))
                 except Exception:
                     continue
-            self._send(200, {"storage": "upstash-redis", "orders": orders})
+            self._send(200, {"storage": "upstash-redis", "isolated": True, "orders": orders})
         except Exception as exc:
             self._send(200, {"storage": "local-fallback", "orders": [], "warning": str(exc)})
 
@@ -84,8 +110,18 @@ class handler(BaseHTTPRequestHandler):
             return
 
         try:
-            redis_cmd(["LPUSH", "grocery:orders", json.dumps(order)])
-            redis_cmd(["LTRIM", "grocery:orders", 0, 49])
-            self._send(201, {"ok": True, "storage": "upstash-redis", "orderId": order.get("orderId")})
+            order_json = json.dumps(order, ensure_ascii=False)
+            # 1. Save to Admin global ledger
+            redis_cmd(["LPUSH", "grocery:orders", order_json])
+            redis_cmd(["LTRIM", "grocery:orders", 0, 199])
+
+            # 2. Save to this specific user's private isolated Redis list
+            email = str(order.get("customerEmail") or "").strip().lower()
+            if email and "@" in email:
+                user_key = f"grocery:orders:user:{email}"
+                redis_cmd(["LPUSH", user_key, order_json])
+                redis_cmd(["LTRIM", user_key, 0, 49])
+
+            self._send(201, {"ok": True, "storage": "upstash-redis", "isolated": True, "orderId": order.get("orderId")})
         except Exception as exc:
             self._send(201, {"ok": True, "storage": "local-fallback", "orderId": order.get("orderId"), "warning": str(exc)})

@@ -10,11 +10,8 @@
   const DARKSTORES = window.GROCERY_DARKSTORES || [];
   const SmartFee = window.GrocerySmartFee;
 
-  const STORAGE_CART_KEY = "grocery_smart_fee_cart_v2";
-  const STORAGE_ORDERS_KEY = "grocery_smart_fee_orders_v2";
   const STORAGE_USER_KEY = "grocery_user_profile_v1";
   const STORAGE_RATINGS_KEY = "grocery_customer_ratings_v1";
-  const STORAGE_ADDR_KEY = "grocery_saved_address_v1";
   const STORAGE_PRICE_HISTORY_KEY = "apna_price_history_v1";
   const STORAGE_SESSION_ID_KEY = "apna_guest_session_v1";
 
@@ -25,6 +22,47 @@
       localStorage.setItem(STORAGE_SESSION_ID_KEY, sid);
     }
     return sid;
+  }
+
+  // Strictly isolate Cart, Orders, Saved Address & Payment Method per unique user!
+  function getUserScope(userObj) {
+    const u = userObj !== undefined ? userObj : (state && state.user);
+    if (u && u.email) return "user:" + String(u.email).trim().toLowerCase();
+    return "guest:" + getOrCreateSessionId();
+  }
+  function scopedKey(prefix, userObj) {
+    return `${prefix}::${getUserScope(userObj)}`;
+  }
+  function saveCartForCurrentUser() {
+    saveJSON(scopedKey("apna_cart"), state.cart);
+  }
+  function saveOrdersForCurrentUser() {
+    saveJSON(scopedKey("apna_orders"), state.orders);
+  }
+  function saveAddressForCurrentUser() {
+    saveJSON(scopedKey("apna_addr"), state.savedAddress);
+  }
+  function savePaymentMethodForCurrentUser() {
+    saveJSON(scopedKey("apna_paymethod"), state.paymentMethod);
+  }
+
+  function switchActiveUserContext(newUser) {
+    state.user = newUser || null;
+    if (state.user) {
+      saveJSON(STORAGE_USER_KEY, state.user);
+    } else {
+      localStorage.removeItem(STORAGE_USER_KEY);
+    }
+    // Reload strictly this user's own isolated cart, orders, address & payment preference
+    state.cart = loadJSON(scopedKey("apna_cart", state.user), {});
+    state.orders = loadJSON(scopedKey("apna_orders", state.user), []);
+    state.savedAddress = loadJSON(scopedKey("apna_addr", state.user), null);
+    state.paymentMethod = loadJSON(scopedKey("apna_paymethod", state.user), "UPI");
+    renderUserLabel();
+    updateStoreLabels();
+    renderAll();
+    syncOrdersFromBackend();
+    syncUserActivityToAdmin(null, true);
   }
 
   let activitySyncTimer = null;
@@ -62,6 +100,7 @@
     }
   }
 
+  const initialUser = loadJSON(STORAGE_USER_KEY, null);
   const state = {
     activeView: "shop", // "shop" | "simulator"
     activeCategory: "All",
@@ -75,14 +114,14 @@
     priceAlertFilter: "all",
     priceAlertBannerDismissed: false,
     selectedStoreId: DARKSTORES[0] ? DARKSTORES[0].id : "hub_1",
-    savedAddress: loadJSON(STORAGE_ADDR_KEY, null),
+    savedAddress: loadJSON(scopedKey("apna_addr", initialUser), null),
     addrLabel: "Home",
     rainSurgeActive: false,
     previewOpen: false,
-    paymentMethod: "UPI", // "UPI" | "CARD" | "COD"
-    cart: loadJSON(STORAGE_CART_KEY, {}),
-    orders: loadJSON(STORAGE_ORDERS_KEY, []),
-    user: loadJSON(STORAGE_USER_KEY, null),
+    paymentMethod: loadJSON(scopedKey("apna_paymethod", initialUser), "UPI"), // "UPI" | "CARD" | "COD"
+    cart: loadJSON(scopedKey("apna_cart", initialUser), {}),
+    orders: loadJSON(scopedKey("apna_orders", initialUser), []),
+    user: initialUser,
     ratings: loadJSON(STORAGE_RATINGS_KEY, []),
     liveRatingSummary: { totalRatings: 0, averageRating: null, recentReviews: [] },
     draftRating: { stars: 0, tag: "", comment: "" },
@@ -422,19 +461,18 @@
 
   /* ---------------- UPSTASH REDIS API SYNC ---------------- */
   async function syncOrdersFromBackend() {
+    if (!state.user || !state.user.email) {
+      renderHeaderCart(getBreakdown());
+      return;
+    }
     try {
-      const res = await fetch("/api/orders", { method: "GET" });
+      const res = await fetch(`/api/orders?email=${encodeURIComponent(state.user.email)}`, { method: "GET" });
       if (!res.ok) return;
       const data = await res.json();
       if (data.storage) state.storageMode = data.storage;
-      if (Array.isArray(data.orders) && data.orders.length > 0) {
-        // Merge remote Upstash Redis orders with local orders by orderId
-        const byId = new Map();
-        [...data.orders, ...state.orders].forEach((o) => {
-          if (o && o.orderId && !byId.has(o.orderId)) byId.set(o.orderId, o);
-        });
-        state.orders = Array.from(byId.values()).slice(0, 30);
-        saveJSON(STORAGE_ORDERS_KEY, state.orders);
+      if (Array.isArray(data.orders)) {
+        state.orders = data.orders;
+        saveOrdersForCurrentUser();
         renderHeaderCart(getBreakdown());
       }
     } catch {
@@ -841,7 +879,7 @@
     const next = Math.max(0, current + delta);
     if (next === 0) delete state.cart[productId];
     else state.cart[productId] = next;
-    saveJSON(STORAGE_CART_KEY, state.cart);
+    saveCartForCurrentUser();
     syncUserActivityToAdmin(null, false);
 
     const nextBreakdown = getBreakdown();
@@ -1022,11 +1060,8 @@
       const soBtn = document.getElementById("sidePanelSignOutBtn");
       if (soBtn) {
         soBtn.addEventListener("click", () => {
-          state.user = null;
-          localStorage.removeItem(STORAGE_USER_KEY);
-          renderUserLabel();
-          renderSidePanel();
-          showToast("Signed out of Apna Grocery.");
+          switchActiveUserContext(null);
+          showToast("Signed out — cart & payment session cleared for privacy.");
         });
       }
     } else {
@@ -1422,7 +1457,7 @@
   function clearCart() {
     if (Object.keys(state.cart).length === 0) return;
     state.cart = {};
-    saveJSON(STORAGE_CART_KEY, state.cart);
+    saveCartForCurrentUser();
     renderAll();
     syncUserActivityToAdmin("idle", true);
     showToast("Cart cleared! All items removed.");
@@ -2013,11 +2048,11 @@
     };
 
     state.orders.unshift(order);
-    saveJSON(STORAGE_ORDERS_KEY, state.orders);
+    saveOrdersForCurrentUser();
     persistOrderToBackend(order);
 
     state.cart = {};
-    saveJSON(STORAGE_CART_KEY, state.cart);
+    saveCartForCurrentUser();
     closeCartDrawer();
     renderAll();
     syncUserActivityToAdmin("completed", true);
@@ -2268,7 +2303,7 @@
       const pincode = document.getElementById("addrPinInput").value.trim() || getSelectedStore().pincode;
       const fullText = [flat, area, city, pincode].filter(Boolean).join(", ");
       state.savedAddress = { flat, area, city, pincode, label: state.addrLabel, fullText };
-      saveJSON(STORAGE_ADDR_KEY, state.savedAddress);
+      saveAddressForCurrentUser();
       updateStoreLabels();
       document.getElementById("mapModalBackdrop").hidden = true;
       showToast(`📍 Saved ${state.addrLabel} address!`);
@@ -2424,6 +2459,7 @@
       const payBtn = e.target.closest(".pay-option");
       if (payBtn) {
         state.paymentMethod = payBtn.dataset.pay;
+        savePaymentMethodForCurrentUser();
         openCheckoutModal();
         return;
       }
@@ -2560,10 +2596,7 @@
           });
           const data = await res.json();
           if (res.ok && data.ok && data.user) {
-            state.user = data.user;
-            saveJSON(STORAGE_USER_KEY, state.user);
-            renderUserLabel();
-            syncUserActivityToAdmin(null, true);
+            switchActiveUserContext(data.user);
             showToast(`👋 Welcome, ${getWelcomeName(state.user)}!`);
           } else {
             showToast(data.error || "OAuth sign-in expired. Please try again.");
@@ -2607,11 +2640,9 @@
       } catch {
         // local fallback
       }
-      state.user = { name, email, mobile: "+91 " + mobile, registered: true, role: "user" };
-      saveJSON(STORAGE_USER_KEY, state.user);
+      switchActiveUserContext({ name, email, mobile: "+91 " + mobile, registered: true, role: "user" });
       document.getElementById("otpModalBackdrop").hidden = true;
-      renderUserLabel();
-      showToast(`Registered & signed in! ${email} can now log in via Google, Microsoft, Yahoo or Email.`);
+      showToast(`Registered & signed in! ${email} can now log in via Google or Email.`);
     });
     document.getElementById("userLoginBtn").addEventListener("click", async () => {
       clearAuthStatusBanner();
@@ -2639,11 +2670,8 @@
           showToast(data.error || "Sign in failed.");
           return;
         }
-        state.user = data.user;
-        saveJSON(STORAGE_USER_KEY, state.user);
+        switchActiveUserContext(data.user);
         document.getElementById("otpModalBackdrop").hidden = true;
-        renderUserLabel();
-        syncUserActivityToAdmin(null, true);
         showToast(`👋 Welcome, ${getWelcomeName(state.user)}!`);
       } catch {
         showToast("Unable to reach auth DB. Please try again.");

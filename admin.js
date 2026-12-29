@@ -57,16 +57,16 @@
   }
 
   async function loadAdminData() {
-    // 1. Live Orders
+    // 1. Live Orders (Admin-authenticated global ledger)
     try {
-      const r = await fetch("/api/orders");
+      const r = await fetch(`/api/orders?role=admin&passcode=${encodeURIComponent(state.passcode)}`);
       if (r.ok) {
         const d = await r.json();
         state.orders = d.orders || [];
         state.storageMode = d.storage || "local-fallback";
       }
     } catch {
-      state.orders = JSON.parse(localStorage.getItem("grocery_smart_fee_orders_v2") || "[]");
+      state.orders = [];
     }
 
     // 2. Registered Users
