@@ -1012,6 +1012,21 @@
     document.getElementById("mapModalBackdrop").hidden = false;
   }
 
+  function clearAuthStatusBanner() {
+    const b = document.getElementById("authStatusBanner");
+    if (b) {
+      b.hidden = true;
+      b.innerHTML = "";
+    }
+  }
+
+  function openAuthModal() {
+    clearAuthStatusBanner();
+    renderAuthModalState();
+    const modal = document.getElementById("otpModalBackdrop");
+    if (modal) modal.hidden = false;
+  }
+
   function renderAuthModalState() {
     const signedPane = document.getElementById("authSignedInPane");
     const signupPane = document.getElementById("authSignupPane");
@@ -1104,9 +1119,7 @@
       if (aBtn) {
         aBtn.addEventListener("click", () => {
           closeSidePanel();
-          clearAuthStatusBanner();
-          renderAuthModalState();
-          document.getElementById("otpModalBackdrop").hidden = false;
+          openAuthModal();
         });
       }
     }
@@ -2543,29 +2556,16 @@
 
     const openOtpBtn = document.getElementById("openOtpBtn");
     if (openOtpBtn) {
-      openOtpBtn.addEventListener("click", () => {
-        clearAuthStatusBanner();
-        renderAuthModalState();
-        document.getElementById("otpModalBackdrop").hidden = false;
-      });
+      openOtpBtn.addEventListener("click", openAuthModal);
     }
 
-    // Real OAuth 2.0 Redirect (Google / Microsoft / Yahoo) — no manual email/name popup!
+    // Real OAuth 2.0 Redirect (Google) — native <a href> + toast feedback
     document.querySelectorAll("[data-social-provider]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const provider = btn.dataset.socialProvider;
+        const provider = btn.dataset.socialProvider || "google";
         showToast(`Redirecting to ${provider.toUpperCase()} Sign-In...`);
-        window.location.href = `/api/oauth_start?provider=${encodeURIComponent(provider)}`;
       });
     });
-
-    function clearAuthStatusBanner() {
-      const b = document.getElementById("authStatusBanner");
-      if (b) {
-        b.hidden = true;
-        b.innerHTML = "";
-      }
-    }
 
     function showNotRegisteredFlag(email, providerLabel, customMessage) {
       const b = document.getElementById("authStatusBanner");
