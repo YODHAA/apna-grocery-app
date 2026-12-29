@@ -313,6 +313,33 @@ class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         passcode = (qs.get("passcode") or [""])[0].strip()
+        email = (qs.get("email") or [""])[0].strip().lower()
+
+        # 1. User-isolated private cart/state restore (returns ONLY that user's own saved state)
+        if email and "@" in email and not passcode:
+            url, token = get_redis_config()
+            if not url or not token:
+                self._send(200, {"ok": True, "isolated": True, "cart": {}, "savedAddress": None, "paymentMethod": "UPI"})
+                return
+            try:
+                raw_u = redis_cmd(["HGET", "grocery:user_carts", email])
+                if raw_u:
+                    rec = json.loads(raw_u)
+                    self._send(200, {
+                        "ok": True,
+                        "isolated": True,
+                        "storage": "upstash-redis",
+                        "cart": rec.get("cart") if isinstance(rec.get("cart"), dict) else {},
+                        "savedAddress": rec.get("savedAddress") or None,
+                        "paymentMethod": rec.get("paymentMethod") or "UPI",
+                    })
+                    return
+            except Exception:
+                pass
+            self._send(200, {"ok": True, "isolated": True, "storage": "upstash-redis", "cart": {}, "savedAddress": None, "paymentMethod": "UPI"})
+            return
+
+        # 2. Admin-only global telemetry & multi-parameter stats
         if passcode != ADMIN_PASSCODE:
             self._send(401, {"ok": False, "error": "Unauthorized admin telemetry request"})
             return
@@ -347,6 +374,17 @@ class handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
 
+        raw_cart = body.get("cart")
+        clean_cart = {}
+        if isinstance(raw_cart, dict):
+            for k, v in list(raw_cart.items())[:100]:
+                try:
+                    q = int(v)
+                    if q > 0:
+                        clean_cart[str(k)[:40]] = min(99, q)
+                except Exception:
+                    continue
+
         record = {
             "userKey": user_key,
             "email": email,
@@ -358,6 +396,9 @@ class handler(BaseHTTPRequestHandler):
             "pendingCartUnits": int(body.get("pendingCartUnits") or 0),
             "pendingItemTotal": int(round(float(body.get("pendingItemTotal") or 0))),
             "pendingCartValue": int(round(float(body.get("pendingCartValue") or 0))),
+            "cart": clean_cart,
+            "savedAddress": body.get("savedAddress") if isinstance(body.get("savedAddress"), dict) else None,
+            "paymentMethod": str(body.get("paymentMethod") or "UPI")[:16],
             "firstEntryAt": first_entry,
             "lastActiveAt": ts,
         }

@@ -46,6 +46,33 @@
     saveJSON(scopedKey("apna_paymethod"), state.paymentMethod);
   }
 
+  async function syncUserStateFromBackend() {
+    if (!state.user || !state.user.email) return;
+    try {
+      const res = await fetch(`/api/user_activity?email=${encodeURIComponent(state.user.email)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || !data.ok) return;
+      // Restore server-saved cart if this user has saved items on another device/session
+      if (data.cart && typeof data.cart === "object" && Object.keys(data.cart).length > 0 && Object.keys(state.cart).length === 0) {
+        state.cart = data.cart;
+        saveCartForCurrentUser();
+      }
+      if (data.savedAddress && !state.savedAddress) {
+        state.savedAddress = data.savedAddress;
+        saveAddressForCurrentUser();
+        updateStoreLabels();
+      }
+      if (data.paymentMethod) {
+        state.paymentMethod = data.paymentMethod;
+        savePaymentMethodForCurrentUser();
+      }
+      renderAll();
+    } catch {
+      // silent fallback
+    }
+  }
+
   function switchActiveUserContext(newUser) {
     state.user = newUser || null;
     if (state.user) {
@@ -62,7 +89,7 @@
     updateStoreLabels();
     renderAll();
     syncOrdersFromBackend();
-    syncUserActivityToAdmin(null, true);
+    syncUserStateFromBackend();
   }
 
   let activitySyncTimer = null;
@@ -86,6 +113,9 @@
             pendingCartUnits: bd.totalUnits || 0,
             pendingItemTotal: bd.itemTotal || 0,
             pendingCartValue: bd.grandTotal || 0,
+            cart: state.cart,
+            savedAddress: state.savedAddress,
+            paymentMethod: state.paymentMethod,
           }),
         }).catch(() => {});
       } catch {
@@ -2987,6 +3017,7 @@
   initPwaInstall();
   syncLivePricesFromBackend();
   syncOrdersFromBackend();
+  syncUserStateFromBackend();
   syncRatingsFromBackend();
   handleRazorpayCallbackReturn();
 })();
