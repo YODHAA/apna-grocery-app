@@ -160,13 +160,33 @@ We adopt **coss ui** design-system conventions across all website and mobile app
     - **Fixed Light Bottom Navigation Bar** (`Home`, `Categories`, `Smart Fee`, `Orders`, `Cart` with live `₹` pill) with `env(safe-area-inset-bottom)` support.
     - Cart & Checkout slide up as smooth **Light Bottom Sheets**.
 
+### Component Specifications for Data-Discovered Smart Fee Patterns
+To keep design and engineering aligned with [`feature-derive-logic.md`](./feature-derive-logic.md):
+- **"Pay Less by Adding More" Arbitrage Pill (P0):** Rendered inside Cart Add-ons and the Smart Fee strip whenever `newGrandTotal < currentGrandTotal`. Uses soft mint surface (`#E6F4EA`), `#137333` bold text, 1px `#BFE5C5` opaque border, e.g., `✨ Pay ₹6 less total by adding this!`.
+- **Out-of-Stock Card + In-Stock Substitute Action (P1):** Desaturated image (`opacity: 0.55`), top-left soft red pill (`#FCE8E6` / `#D93025`, `Out of Stock`), and a secondary outlined Forest Green CTA (`Show In-Stock Similar`) so customers never hit a dead end while trying to reach `₹99` / `₹199`.
+- **Darkstore Switch Fee-Impact Alert (P1):** Inline `coss ui`-style alert banner (`#FEF7E0` surface, `#F4B400` border, `#9A6700` text) triggered immediately if switching pincode/darkstore changes local SKU prices enough to alter the active Smart Fee tier.
+- **Staple-First, Stock-Safe Add-On Tile (P0):** Compact light card (`#FFFFFF`, opaque hairline `#DCE3DF` border + bottom micro-shadow) showing pack weight, `★` rating, `In Stock` green dot, `₹` price, threshold-unlock tag, and 44px `+ Add` button.
+- **Contribution Margin & Store-Format Simulator (P2):** Clean light dashboard tab with `coss ui` segmented controls (`High-Density Hub` vs. `Neighborhood Micro-Store`; `All Tiers` / `Tier 1` / `Tier 2` / `Tier 3`), range sliders for `Small Cart Cutoff (₹)` and `Free Delivery Cutoff (₹)`, and 4 tabular-numeral KPI cards (`Projected AOV`, `Conversion Lift`, `Fee Revenue`, `Net Margin / Order`).
+
 ---
 
-## 6. Build Readiness Checklist (Awaiting Your "Begin" Signal)
+## 6. RICE Priority Mapping & Phased GTM Delivery
+
+| Phase | Priority | Key UI & Engineering Deliverables | Target KPI |
+|---|---|---|---|
+| **Phase 1: Launch** *(Weeks 1–2)* | **P0** *(RICE 126.7–300.0)* | Pre-Checkout 3-Tier Smart Fee Bar (`₹99 / ₹199 / ₹399`), Single Pricing Engine + Price-Lock Parity (`₹0 diff`), Savings Banners, `₹180–₹199` Arbitrage Callout, 1-Click Stock-Safe Staple Add-Ons, Responsive Desktop Web + Mobile PWA Light Shell | **+8%–15%** `< ₹199` Cart-to-Order Conversion; **+18%–25%** upgrade to `₹199+`; **0.00%** checkout discrepancy |
+| **Phase 2: Scale** *(Weeks 3–4)* | **P1** *(RICE 84.0–86.1)* | Darkstore/Pincode Selector with OOS Substitute Flow, Hyperlocal Price-Change Fee Alert, Upfront Rain/Peak Surge Banner & Toggle | Reduce OOS-driven drop-offs in high-OOS cities (Ahmedabad `82.8%`, Bengaluru `63.2%`) |
+| **Phase 3: Retain & Optimize** *(Weeks 5–6)* | **P2** *(RICE 40.8–76.5)* | Order History, Digital INR Receipts & Lifetime Savings Tracker, Store-Format Contribution Margin & AOV Simulator | **+5%–10%** D30 Repeat Rate (Tier 2/3); **≥ Baseline** Contribution Margin/Order |
+
+*(Full mathematical derivations, dataset audit, and RICE scores are documented in [`feature-derive-logic.md`](./feature-derive-logic.md).)*
+
+---
+
+## 7. Build Readiness Checklist (Awaiting Your "Begin" Signal)
 
 - [ ] Generate bespoke **Indian shopper, customer avatar, lifestyle & delivery partner** assets into `assets/`
 - [ ] Create PWA `manifest.json` with `Grocery` branding and light `#FFFFFF` / `#3D7F5D` theme
-- [ ] Rebuild `catalog-data.js` from `data-set/` with `Grocery` branding, Indian INR (`₹`) pricing, ratings & Out-of-Stock flags
-- [ ] Upgrade `pricing-engine.js` with 3-tier INR Smart Fee rules (`₹99` / `₹199` / `₹399`), Smart Add-on recommender, `verifyCheckoutParity()`, and 8,523-row Contribution Margin Simulator model
-- [ ] Build responsive `index.html`, `styles.css`, and `app.js` matching the `images/` theme (Forest Green `#3D7F5D` + Soft Mint `#EFF6F1` + Light surfaces everywhere + Google Material 3 crispness) across Desktop Web & Mobile App shells
+- [ ] Rebuild `catalog-data.js` from `data-set/` with `Grocery` branding, Indian INR (`₹`) pricing, ratings, stock levels, hyperlocal store pricing & Out-of-Stock flags
+- [ ] Upgrade `pricing-engine.js` with 3-tier INR Smart Fee rules (`₹99` / `₹199` / `₹399`), "Pay Less by Adding More" arbitrage detector, Staple-First Stock-Safe Add-on recommender, `verifyCheckoutParity()`, and 8,523-row Store-Format Contribution Margin Simulator model
+- [ ] Build responsive `index.html`, `styles.css`, and `app.js` matching `Images/` (Forest Green `#3D7F5D` + Soft Mint `#EFF6F1`) + Google Material 3 clarity + `coss.com/ui` semantic tokens & light surfaces everywhere across Desktop Web & Mobile App shells
 - [ ] Verify all 5 Acceptance Criteria, INR formatting, zero `Blinkit`/`Apna_App` strings, and zero console/syntax errors
