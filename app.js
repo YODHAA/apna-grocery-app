@@ -252,7 +252,7 @@
     } catch {
       // Already saved locally
     }
-    showToast(`🙏 Thank you for rating Grocery ${stars}★!`);
+    showToast(`🙏 Thank you for rating Apna Grocery ${stars}★!`);
     return true;
   }
 
@@ -261,7 +261,7 @@
     return `
       <div class="rating-card" data-rating-widget="${escapeHtml(contextId)}" data-order-id="${escapeHtml(orderId || "")}">
         <div style="text-align:center;">
-          <strong style="font-size:13.5px;">Enjoying Grocery? Rate us <span class="optional-pill">Optional</span></strong>
+          <strong style="font-size:13.5px;">Enjoying Apna Grocery? Rate us <span class="optional-pill">Optional</span></strong>
           <p style="font-size:11.5px; color:var(--muted-foreground); margin-top:2px;">Not mandatory — but a quick tap helps us serve Indian shoppers better!</p>
         </div>
         <div class="star-row">
@@ -801,7 +801,7 @@
       body.innerHTML = `
         <div class="empty-cart">
           <div class="empty-emoji">🛒</div>
-          <h4>Your Grocery cart is empty</h4>
+          <h4>Your Apna Grocery cart is empty</h4>
           <p>Add Indian essentials priced ₹1–₹10 lower than competitors to see live Smart Fee savings.</p>
         </div>
       `;
@@ -914,7 +914,7 @@
     const parity = SmartFee.verifyCheckoutParity(displayed, finalPayload);
     const store = getSelectedStore();
 
-    document.getElementById("checkoutModalTitle").textContent = "Grocery Checkout & UPI Payment";
+    document.getElementById("checkoutModalTitle").textContent = "Apna Grocery Checkout & UPI Payment";
     document.getElementById("checkoutModalSub").textContent = `Delivering in ${store.etaMinutes} mins from ${store.name}`;
 
     const paymentSectionHtml =
@@ -947,7 +947,7 @@
               <strong>${SmartFee.formatINR(finalPayload.grandTotal)}</strong>
               <span>EXACT INR AMOUNT (${state.paymentMethod === "COD" ? "CASH ON DELIVERY" : "CARD / RUPAY"})</span>
             </div>
-            <span class="checkout-btn-right">Place Order on Grocery →</span>
+            <span class="checkout-btn-right">Place Order on Apna Grocery →</span>
           </button>
         `;
 
@@ -963,7 +963,7 @@
       <div class="delivery-partner-card">
         <img src="assets/delivery-partner-indian.jpg" alt="Rajesh K., Grocery Delivery Partner" />
         <div style="flex:1;">
-          <strong style="font-size:13.5px;">Rajesh K. · Your Grocery Partner</strong>
+          <strong style="font-size:13.5px;">Rajesh K. · Your Apna Grocery Partner</strong>
           <div style="font-size:12px; color:var(--muted-foreground);">⚡ ${store.etaMinutes} mins · ${escapeHtml(getDeliveryAddressText())}</div>
         </div>
         <button type="button" class="btn-outline-sm" id="checkoutEditAddrBtn">📍 Edit</button>
@@ -1028,7 +1028,7 @@
     document.getElementById("checkoutModalBody").innerHTML = `
       <div class="order-confirmed-box">
         <div class="confirmed-check">✓</div>
-        <h3 style="font-size:20px; font-weight:800;">Thank you for ordering with Grocery!</h3>
+        <h3 style="font-size:20px; font-weight:800;">Thank you for ordering with Apna Grocery!</h3>
         <p style="font-size:13px; color:var(--muted-foreground); margin-top:4px;">
           Exact amount <strong>${SmartFee.formatINR(order.breakdown.grandTotal)}</strong> confirmed via ${escapeHtml(order.paymentMethod)}.
         </p>
@@ -1047,7 +1047,7 @@
       }
       ${buildBillDetailsHtml(order.breakdown, "Digital INR Receipt")}
       ${buildRatingWidgetHtml("receipt", order.orderId)}
-      <button type="button" class="btn-primary" style="width:100%;" id="doneReceiptBtn">Continue Shopping on Grocery</button>
+      <button type="button" class="btn-primary" style="width:100%;" id="doneReceiptBtn">Continue Shopping on Apna Grocery</button>
     `;
 
     document.getElementById("doneReceiptBtn").addEventListener("click", () => {
@@ -1065,7 +1065,7 @@
         : "Verified INR receipts & cumulative savings";
 
     if (state.orders.length === 0) {
-      body.innerHTML = `<div class="empty-cart"><div class="empty-emoji">📦</div><h4>No Grocery orders yet</h4><p>Place an order to track your verified INR receipts and lifetime Smart Fee savings.</p></div>`;
+      body.innerHTML = `<div class="empty-cart"><div class="empty-emoji">📦</div><h4>No Apna Grocery orders yet</h4><p>Place an order to track your verified INR receipts and lifetime Smart Fee savings.</p></div>`;
       return;
     }
 
@@ -1073,7 +1073,7 @@
     const lifetimeBanner = `
       <div class="savings-banner">
         <div>
-          <strong>Lifetime Grocery Savings</strong>
+          <strong>Lifetime Apna Grocery Savings</strong>
           <p>Across ${state.orders.length} verified Indian orders</p>
         </div>
         <span class="savings-amount-badge">${SmartFee.formatINR(lifetimeSaved)}</span>

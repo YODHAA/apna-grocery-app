@@ -1,4 +1,4 @@
-# Grocery — Smart Fee (Indian Quick-Commerce Web & Mobile PWA)
+# Apna Grocery — Smart Fee (Indian Quick-Commerce Web & Mobile PWA)
 
 **Live Production App:** https://apna-grocery-app.vercel.app  
 **Orders API (Upstash Redis):** https://apna-grocery-app.vercel.app/api/orders  

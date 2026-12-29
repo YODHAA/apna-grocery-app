@@ -1,4 +1,4 @@
-# Grocery Smart Fee — Feature Derivation, Data Logic, RICE & GTM Reference
+# Apna Grocery Smart Fee — Feature Derivation, Data Logic, RICE & GTM Reference
 
 This document captures all product specifications, dataset analyses, hidden pattern discoveries, pricing/arbitrage math, RICE prioritization, and Go-To-Market (GTM) decisions discussed for **Grocery (`apna-grocery-app`)**.
 

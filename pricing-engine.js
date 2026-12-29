@@ -54,7 +54,7 @@
         label: "Delivery Fee",
         baseAmount: 25,
         waiveAt: 199,
-        reason: "Goes toward 10-minute doorstep delivery by your Grocery partner.",
+        reason: "Goes toward 10-minute doorstep delivery by your Apna Grocery partner.",
         tip: "Orders of ₹199+ unlock FREE Delivery (save ₹25).",
       },
       handling: {
@@ -70,7 +70,7 @@
         label: "Rain / Peak Surge",
         baseAmount: 15,
         waiveAt: null,
-        reason: "100% goes to your Grocery delivery partner during rain or peak demand.",
+        reason: "100% goes to your Apna Grocery delivery partner during rain or peak demand.",
         tip: "Always shown upfront before checkout when active.",
       },
     },

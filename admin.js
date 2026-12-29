@@ -211,7 +211,7 @@
       <p style="font-size:12px; color:var(--muted-foreground); margin-bottom:8px;">Showing ${shown.length} of ${list.length} matching SKUs (every SKU strictly ₹1–₹10 lower than Zepto / Instamart / Amazon Fresh / Blinkit).</p>
       <div class="admin-table-wrap">
         <table class="admin-table">
-          <thead><tr><th>SKU</th><th>Category</th><th>Grocery Price</th><th>Competitor</th><th>Undercut</th><th>Status</th></tr></thead>
+          <thead><tr><th>SKU</th><th>Category</th><th>Apna Grocery Price</th><th>Competitor</th><th>Undercut</th><th>Status</th></tr></thead>
           <tbody>
             ${shown
               .map(

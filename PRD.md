@@ -1,9 +1,9 @@
-# Product Requirements Document (PRD): Grocery Smart Fee
+# Product Requirements Document (PRD): Apna Grocery Smart Fee
 
 | Metadata | Value |
 |---|---|
-| **Product / Brand** | **Grocery** (`apna-grocery-app`) |
-| **Feature** | **Grocery Smart Fee** (3-Tier Transparent Delivery & Fee Experience) |
+| **Product / Brand** | **Apna Grocery** (`apna-grocery-app`) |
+| **Feature** | **Apna Grocery Smart Fee** (3-Tier Transparent Delivery & Fee Experience) |
 | **Document Version** | `v1.0` — Combined Executive & Engineering PRD |
 | **Target Market** | India (`INR` / `₹` everywhere, `en-IN` locale) |
 | **Platforms** | Responsive **Desktop Webpage** + **Mobile App Experience (PWA)** |

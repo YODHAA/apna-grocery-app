@@ -1,7 +1,7 @@
-# Grocery — Design System & Smart Fee Product Specification
+# Apna Grocery — Design System & Smart Fee Product Specification
 
-> **Brand Name:** `Grocery` (replaces `Blinkit` and `Apna_App` everywhere — UI, copy, metadata, receipts, darkstore labels, and analytics)  
-> **Feature Name:** `Grocery Smart Fee` (Confirmed: **3-Tier Fee Structure** — `₹99` / `₹199` / `₹399`)  
+> **Brand Name:** `Apna Grocery` (everywhere — UI, copy, metadata, receipts, darkstore labels, and analytics)  
+> **Feature Name:** `Apna Grocery Smart Fee` (Confirmed: **3-Tier Fee Structure** — `₹99` / `₹199` / `₹399`)  
 > **Market & Currency:** **India (`INR` / `₹` everywhere**, `en-IN` formatting, Indian cities/pincodes, UPI / RuPay / Cards / Cash on Delivery)  
 > **Visual Theme:** **Fresh Organic Forest Green (`Images/`) + Google Material 3 Clarity + [coss ui](https://coss.com/ui) Component Craft** — **100% Light Background** across every webpage, modal, drawer, bottom sheet, and mobile app screen  
 > **Target Platforms:** **Fully Responsive Desktop Webpage + Mobile App Experience** (Mobile-First Responsive PWA with native-style light bottom navigation on mobile and full storefront layout on desktop)
