@@ -95,19 +95,46 @@ class handler(BaseHTTPRequestHandler):
 
         stars = int(payload.get("stars", 0))
         if stars < 1 or stars > 5:
-            self._send(400, {"error": "Rating must be between 1 and 5 stars"})
+            self._send(400, {"ok": False, "error": "Rating must be between 1 and 5 stars"})
             return
+
+        email = str(payload.get("customerEmail") or "").strip().lower()[:100]
+        if not email or "@" not in email:
+            self._send(401, {
+                "ok": False,
+                "code": "AUTH_REQUIRED",
+                "error": "Sign in required! Please sign in with your registered Apna Grocery account to give feedback or rating.",
+            })
+            return
+
+        url, token = get_redis_config()
+        verified_name = str(payload.get("customerName") or "").strip()[:40]
+        if url and token:
+            try:
+                raw_user = redis_cmd(["HGET", "grocery:users", email])
+                if not raw_user:
+                    self._send(401, {
+                        "ok": False,
+                        "code": "NOT_REGISTERED",
+                        "error": "Only signed-in registered Apna Grocery users can submit feedback or ratings. Please sign up / sign in first.",
+                    })
+                    return
+                user_data = json.loads(raw_user)
+                if user_data.get("name"):
+                    verified_name = str(user_data["name"])[:40]
+            except Exception as exc:
+                self._send(503, {"ok": False, "error": f"Unable to verify user session: {str(exc)[:100]}"})
+                return
 
         record = {
             "stars": stars,
-            "customerName": str(payload.get("customerName") or "Indian Shopper")[:40],
+            "customerName": verified_name or "Bengaluru Shopper",
             "orderId": str(payload.get("orderId") or "")[:24],
             "tag": str(payload.get("tag") or "")[:40],
             "comment": str(payload.get("comment") or "")[:240],
             "createdAt": str(payload.get("createdAt") or ""),
         }
 
-        url, token = get_redis_config()
         if not url or not token:
             self._send(201, {"ok": True, "storage": "local-fallback", "rating": record})
             return

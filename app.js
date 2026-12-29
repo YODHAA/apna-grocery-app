@@ -568,6 +568,13 @@
   }
 
   async function submitOptionalRating(stars, tag, comment, orderId) {
+    if (!state.user || !state.user.email) {
+      showToast("🔒 Please sign in with your registered account to submit a rating or feedback.");
+      document.getElementById("rateModalBackdrop").hidden = true;
+      document.getElementById("otpModalBackdrop").hidden = false;
+      renderAuthModalState();
+      return false;
+    }
     if (!stars || stars < 1 || stars > 5) {
       showToast("Pick 1 to 5 stars to submit, or skip anytime!");
       return false;
@@ -577,42 +584,60 @@
       tag: tag || "",
       comment: (comment || "").trim(),
       orderId: orderId || "",
-      customerName: state.user && state.user.name ? state.user.name : "Indian Shopper",
+      customerName: state.user.name || "Bengaluru Shopper",
+      customerEmail: state.user.email,
       createdAt: new Date().toLocaleString("en-IN"),
     };
-    state.ratings.unshift(record);
-    saveJSON(STORAGE_RATINGS_KEY, state.ratings);
-    state.liveRatingSummary = computeLocalRatingSummary(
-      [record, ...(state.liveRatingSummary.recentReviews || [])]
-    );
-    renderHeroLiveRating();
-    renderTestimonialsSection();
 
     try {
-      await fetch("/api/ratings", {
+      const res = await fetch("/api/ratings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(record),
       });
+      const data = await res.json();
+      if (res.status === 401 || !res.ok) {
+        showToast(data.error || "Please sign in with your registered account to give feedback.");
+        if (res.status === 401) {
+          document.getElementById("rateModalBackdrop").hidden = true;
+          document.getElementById("otpModalBackdrop").hidden = false;
+          renderAuthModalState();
+        }
+        return false;
+      }
+      state.ratings.unshift(record);
+      saveJSON(STORAGE_RATINGS_KEY, state.ratings);
       await syncRatingsFromBackend();
     } catch {
-      // Already saved locally
+      showToast("Unable to submit rating right now. Please try again.");
+      return false;
     }
     if (Number(stars) >= 4) {
-      showToast(`🙏 Thank you for rating Apna Grocery ${stars}★! Featured in our shopper testimonials.`);
+      showToast(`🙏 Thank you for rating Apna Grocery ${stars}★! Featured in our Bengaluru testimonials.`);
     } else {
-      showToast("🙏 Thank you for your private feedback — our care team will review and improve this!");
+      showToast("🙏 Thank you for your private feedback — our Bengaluru care team will review and improve this!");
     }
     return true;
   }
 
   function buildRatingWidgetHtml(contextId, orderId) {
+    if (!state.user || !state.user.email) {
+      return `
+        <div class="rating-card" data-rating-widget="${escapeHtml(contextId)}" style="text-align:center;">
+          <strong style="font-size:14px; color:var(--foreground);">🔒 Sign In Required to Rate &amp; Give Feedback</strong>
+          <p style="font-size:12px; color:var(--muted-foreground); margin:4px 0 10px;">
+            Only signed-in registered Apna Grocery members can submit ratings or testimonials.
+          </p>
+          <button type="button" class="btn-primary rating-signin-btn" style="width:100%;">Sign In / Sign Up to Rate →</button>
+        </div>
+      `;
+    }
     const tags = ["Transparent Smart Fees", "Lowest Prices", "Fast UPI Checkout", "Fresh Produce"];
     return `
       <div class="rating-card" data-rating-widget="${escapeHtml(contextId)}" data-order-id="${escapeHtml(orderId || "")}">
         <div style="text-align:center;">
           <strong style="font-size:13.5px;">Enjoying Apna Grocery? Rate us <span class="optional-pill">Optional</span></strong>
-          <p style="font-size:11.5px; color:var(--muted-foreground); margin-top:2px;">Not mandatory — but a quick tap helps us serve Indian shoppers better!</p>
+          <p style="font-size:11.5px; color:var(--muted-foreground); margin-top:2px;">Signed in as <strong>${escapeHtml(state.user.name || state.user.email)}</strong></p>
         </div>
         <div class="star-row">
           ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star-btn" data-star="${n}" aria-label="Rate ${n} stars">★</button>`).join("")}
@@ -634,18 +659,19 @@
       state.liveRatingSummary.totalRatings > 0
         ? state.liveRatingSummary
         : computeLocalRatingSummary(state.ratings);
+    const positiveRecent = (sum.recentReviews || []).filter((r) => Number(r.stars) >= 4);
     const reviewsHtml =
-      sum.recentReviews && sum.recentReviews.length > 0
+      positiveRecent.length > 0
         ? `
           <div style="display:flex; flex-direction:column; gap:8px;">
-            <strong style="font-size:13px;">Recent Verified Ratings (${sum.totalRatings} · Avg ★ ${sum.averageRating})</strong>
-            ${sum.recentReviews
+            <strong style="font-size:13px;">Verified Bengaluru Ratings (${sum.totalRatings} · Avg ★ ${sum.averageRating})</strong>
+            ${positiveRecent
               .slice(0, 5)
               .map(
                 (r) => `
               <div class="review-feed-item">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <strong>${escapeHtml(r.customerName || "Indian Shopper")}</strong>
+                  <strong>${escapeHtml(r.customerName || "Bengaluru Shopper")}</strong>
                   <span style="color:var(--accent-gold); font-weight:800;">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span>
                 </div>
                 ${r.tag ? `<span class="rule-badge badge-green" style="margin-top:4px;">${escapeHtml(r.tag)}</span>` : ""}
@@ -2377,6 +2403,14 @@
     document.body.addEventListener("click", async (e) => {
       const widget = e.target.closest("[data-rating-widget]");
       if (!widget) return;
+
+      if (e.target.closest(".rating-signin-btn")) {
+        document.getElementById("rateModalBackdrop").hidden = true;
+        document.getElementById("socialProviderForm").hidden = true;
+        renderAuthModalState();
+        document.getElementById("otpModalBackdrop").hidden = false;
+        return;
+      }
 
       const starBtn = e.target.closest(".star-btn");
       if (starBtn) {
