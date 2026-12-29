@@ -8,5 +8,14 @@
         { "key": "Cache-Control", "value": "no-store" }
       ]
     }
-  ]
+  ],
+  "schedules": {
+    "apna-price-sync-6h": {
+      "schedule": "0 */6 * * *",
+      "timezone": "Asia/Kolkata",
+      "jitter": 15,
+      "path": "/api/price_sync",
+      "requestMethod": "POST"
+    }
+  }
 }

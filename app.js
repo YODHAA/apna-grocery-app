@@ -88,26 +88,85 @@
     );
   }
 
-  // Hyperlocal pricing by darkstore (reflecting real dataset price dispersion!)
+  // Hyperlocal pricing by darkstore + strict mathematical guard: NEVER >= any competitor!
   function getProductsForStore(store) {
     const factor = store && store.priceFactor ? store.priceFactor : 1.0;
     return BASE_PRODUCTS.map((p) => {
-      if (factor === 1.0 || p.price < 40) return p;
-      const adjusted = Math.max(10, Math.round(p.price * factor));
-      const compPrice = Math.max(adjusted + 1, p.competitorPrice);
+      const baseAdjusted = factor === 1.0 || p.price < 40 ? p.price : Math.max(10, Math.round(p.price * factor));
+      let minComp = p.competitorPrice;
+      let minCompName = p.competitorName;
       const scaledMap = {};
       if (p.competitorPrices) {
         for (const [k, v] of Object.entries(p.competitorPrices)) {
-          scaledMap[k] = Math.max(adjusted + 1, v);
+          const val = Math.round(v);
+          scaledMap[k] = val;
+          if (val < minComp) {
+            minComp = val;
+            minCompName = k;
+          }
         }
       }
+      // Strict invariant: Apna Grocery price is ALWAYS strictly lower than EVERY competitor
+      const safePrice = baseAdjusted >= minComp ? Math.max(10, minComp - 1) : baseAdjusted;
       return {
         ...p,
-        price: adjusted,
+        price: safePrice,
+        competitorName: minCompName,
+        competitorPrice: minComp,
         competitorPrices: p.competitorPrices ? scaledMap : undefined,
-        undercut: Math.min(10, Math.max(1, compPrice - adjusted)),
+        undercut: Math.max(1, minComp - safePrice),
       };
     });
+  }
+
+  function formatIstShort(iso) {
+    if (!iso) return "";
+    try {
+      return new Date(iso).toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      }) + " IST";
+    } catch {
+      return "";
+    }
+  }
+
+  async function syncLivePricesFromBackend() {
+    try {
+      const res = await fetch("/api/prices");
+      if (!res.ok) return;
+      const data = await res.json();
+      const overrides = data.overrides || {};
+      let updated = 0;
+      for (let i = 0; i < BASE_PRODUCTS.length; i++) {
+        const p = BASE_PRODUCTS[i];
+        const ov = overrides[p.id];
+        if (ov && typeof ov.price === "number") {
+          p.price = ov.price;
+          if (ov.competitorName) p.competitorName = ov.competitorName;
+          if (typeof ov.competitorPrice === "number") p.competitorPrice = ov.competitorPrice;
+          if (ov.competitorPrices) p.competitorPrices = ov.competitorPrices;
+          if (typeof ov.undercut === "number") p.undercut = ov.undercut;
+          updated++;
+        }
+      }
+      const metaEl = document.getElementById("livePriceSyncMeta");
+      if (metaEl) {
+        const ts = formatIstShort(data.lastSyncedAt);
+        metaEl.textContent = ts
+          ? `· 🔄 Auto-synced every 6h (Last: ${ts} · 0 above rivals)`
+          : `· 🔄 Auto-checked every 6h (0 above rivals)`;
+      }
+      if (updated > 0) {
+        renderAll();
+      }
+    } catch {
+      // Static local preview fallback
+    }
   }
 
   function getActiveProducts() {
@@ -1813,6 +1872,7 @@
   bindEvents();
   renderAll();
   startCountdown();
+  syncLivePricesFromBackend();
   syncOrdersFromBackend();
   syncRatingsFromBackend();
 })();

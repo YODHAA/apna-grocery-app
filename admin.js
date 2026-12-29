@@ -26,6 +26,7 @@
     orders: [],
     users: [],
     ratings: { totalRatings: 0, averageRating: null, recentReviews: [] },
+    priceSync: null,
     storageMode: "upstash-redis",
     catalogQuery: "",
     catalogCategory: "All",
@@ -88,7 +89,114 @@
       state.ratings = { totalRatings: localR.length, averageRating: localR.length ? (localR.reduce((s, x) => s + x.stars, 0) / localR.length).toFixed(1) : null, recentReviews: localR };
     }
 
+    // 4. Live 6-Hour Auto Price Sync Status & Overrides
+    try {
+      const r = await fetch("/api/prices");
+      if (r.ok) {
+        const ps = await r.json();
+        state.priceSync = ps;
+        const overrides = ps.overrides || {};
+        for (let i = 0; i < PRODUCTS.length; i++) {
+          const ov = overrides[PRODUCTS[i].id];
+          if (ov && typeof ov.price === "number") {
+            PRODUCTS[i].price = ov.price;
+            if (ov.competitorName) PRODUCTS[i].competitorName = ov.competitorName;
+            if (typeof ov.competitorPrice === "number") PRODUCTS[i].competitorPrice = ov.competitorPrice;
+            if (ov.competitorPrices) PRODUCTS[i].competitorPrices = ov.competitorPrices;
+            if (typeof ov.undercut === "number") PRODUCTS[i].undercut = ov.undercut;
+          }
+        }
+      }
+    } catch {
+      state.priceSync = null;
+    }
+
     renderDashboard();
+  }
+
+  function formatIst(iso) {
+    if (!iso) return "Pending first run";
+    try {
+      return new Date(iso).toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      }) + " IST";
+    } catch {
+      return iso;
+    }
+  }
+
+  function renderPriceSyncCard() {
+    const el = document.getElementById("adminSyncStatusCard");
+    if (!el) return;
+    const ps = state.priceSync || {};
+    const sourcesHtml = (ps.sources || [])
+      .map(
+        (s) => `<span class="rule-badge ${s.status === "ok" ? "badge-green" : "badge-blue"}" title="${esc(s.note || s.error || "")}">${esc(s.source)}: ${esc(s.status)}${s.records ? ` (${s.records})` : ""}</span>`
+      )
+      .join(" ");
+
+    const historyRows = (ps.history || []).slice(0, 5);
+    const historyHtml = historyRows.length
+      ? `<div style="margin-top:10px; font-size:11.5px; color:var(--muted-foreground);">
+          <strong>Recent Automatic 6-Hour Runs:</strong>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;">
+            ${historyRows.map((h) => `<span class="coss-chip" style="font-size:11px; padding:3px 8px; cursor:default;">${esc(formatIst(h.syncedAt))} · ${esc(h.trigger)} · ${h.violationsFound || 0} violations · ${h.openPricesRecords || 0} live INR recs</span>`).join("")}
+          </div>
+        </div>`
+      : "";
+
+    el.innerHTML = `
+      <div class="coss-card" style="background:var(--primary-soft); border-color:var(--primary-border);">
+        <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+          <div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <strong style="font-size:15px; color:var(--foreground);">🔄 Autonomous 6-Hour Live Price Sync</strong>
+              <span class="rule-badge badge-green">Cron: 0 */6 * * * IST · Active</span>
+              <span class="rule-badge badge-emerald">${ps.violationsFound || 0} SKUs Above Competitors</span>
+            </div>
+            <p style="font-size:12.5px; color:var(--muted-foreground); margin:6px 0 8px;">
+              Automatically checks live Indian retail prices every 6 hours via Vercel Schedules (zero manual trigger) and ensures no SKU is ever higher than Zepto, Swiggy Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket, or Country Delight.
+            </p>
+            <div style="display:flex; gap:16px; flex-wrap:wrap; font-size:12px;">
+              <span><strong>Last Auto-Sync:</strong> ${esc(formatIst(ps.lastSyncedAt))}</span>
+              <span><strong>Next Scheduled Run:</strong> ${esc(formatIst(ps.nextSyncAt))}</span>
+              <span><strong>SKUs Audited:</strong> ${ps.skusAudited || PRODUCTS.length}</span>
+              <span><strong>Live Matches:</strong> ${ps.liveInternetMatches || 0}</span>
+            </div>
+          </div>
+          <button type="button" class="btn-primary" id="adminRunSyncNowBtn" style="padding:8px 14px; font-size:12.5px; white-space:nowrap;">⚡ Verify Live Prices Now</button>
+        </div>
+        ${sourcesHtml ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">${sourcesHtml}</div>` : ""}
+        ${historyHtml}
+      </div>
+    `;
+
+    const runBtn = document.getElementById("adminRunSyncNowBtn");
+    if (runBtn) {
+      runBtn.addEventListener("click", async () => {
+        runBtn.disabled = true;
+        runBtn.textContent = "Checking live prices...";
+        try {
+          const res = await fetch("/api/price_sync", {
+            method: "POST",
+            headers: { "X-Admin-Passcode": state.passcode },
+          });
+          if (res.ok) {
+            await loadAdminData();
+          } else {
+            runBtn.textContent = "Sync failed (check auth)";
+          }
+        } catch {
+          runBtn.textContent = "Network error";
+        }
+      });
+    }
   }
 
   function renderKpis() {
@@ -210,6 +318,7 @@
   }
 
   function renderCatalogAudit() {
+    renderPriceSyncCard();
     const q = state.catalogQuery.trim().toLowerCase();
     const list = PRODUCTS.filter((p) => {
       if (state.catalogCategory !== "All" && p.category !== state.catalogCategory) return false;

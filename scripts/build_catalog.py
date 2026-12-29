@@ -167,21 +167,21 @@ def read_darkstore_records():
 # Tuple format: (brand, name, weight, mrp, competitor_price, emoji, is_staple)
 CATEGORY_SEED = {
     "Fruits & Vegetables": [
-        ("Farm Fresh", "Fresh Coriander Bunch (Dhania)", "100 g", 25, 20, "🌿", True),
-        ("Farm Fresh", "Hybrid Red Tomato (Tamatar)", "500 g", 44, 34, "🍅", True),
-        ("Farm Fresh", "Robusta Banana (Kela)", "6 pcs", 58, 46, "🍌", True),
-        ("Farm Fresh", "Nashik Red Onion (Pyaz)", "1 kg", 70, 56, "🧅", True),
-        ("Farm Fresh", "Shimla Royal Gala Apple", "4 pcs", 199, 168, "🍎", True),
-        ("Farm Fresh", "Organic Green Chilli (Hari Mirch)", "100 g", 22, 17, "🌶️", True),
-        ("Farm Fresh", "Nagpur Juicy Orange (Santra)", "500 g", 95, 82, "🍊", True),
-        ("Farm Fresh", "Agra Fresh Potato (Aloo)", "1 kg", 48, 39, "🥔", True),
-        ("Farm Fresh", "Desi Ginger (Adrak)", "250 g", 55, 44, "🫚", True),
-        ("Farm Fresh", "Indian Garlic (Lehsun)", "250 g", 78, 65, "🧄", True),
-        ("Farm Fresh", "Fresh Lemon (Nimbu)", "6 pcs", 36, 29, "🍋", True),
-        ("Farm Fresh", "Lady Finger (Bhindi)", "500 g", 52, 42, "🫑", True),
-        ("Farm Fresh", "Green Capsicum (Shimla Mirch)", "250 g", 45, 36, "🫑", True),
-        ("Farm Fresh", "Fresh Cauliflower (Phool Gobhi)", "1 pc", 55, 44, "🥦", True),
-        ("Farm Fresh", "Green Cabbage (Patta Gobhi)", "1 pc", 42, 34, "🥬", True),
+        ("Farm Fresh", "Fresh Coriander Bunch (Dhania)", "100 g", 25, 18, "🌿", True),
+        ("Farm Fresh", "Hybrid Red Tomato (Tamatar)", "500 g", 34, 22, "🍅", True),
+        ("Farm Fresh", "Robusta Banana (Kela)", "6 pcs", 48, 34, "🍌", True),
+        ("Farm Fresh", "Nashik Red Onion (Pyaz)", "1 kg", 52, 38, "🧅", True),
+        ("Farm Fresh", "Shimla Royal Gala Apple", "4 pcs", 199, 158, "🍎", True),
+        ("Farm Fresh", "Organic Green Chilli (Hari Mirch)", "100 g", 22, 16, "🌶️", True),
+        ("Farm Fresh", "Nagpur Juicy Orange (Santra)", "500 g", 95, 76, "🍊", True),
+        ("Farm Fresh", "Agra Fresh Potato (Aloo)", "1 kg", 42, 32, "🥔", True),
+        ("Farm Fresh", "Desi Ginger (Adrak)", "250 g", 55, 40, "🫚", True),
+        ("Farm Fresh", "Indian Garlic (Lehsun)", "250 g", 78, 58, "🧄", True),
+        ("Farm Fresh", "Fresh Lemon (Nimbu)", "6 pcs", 36, 26, "🍋", True),
+        ("Farm Fresh", "Lady Finger (Bhindi)", "500 g", 38, 26, "🫑", True),
+        ("Farm Fresh", "Green Capsicum (Shimla Mirch)", "250 g", 42, 30, "🫑", True),
+        ("Farm Fresh", "Fresh Cauliflower (Phool Gobhi)", "1 pc", 48, 36, "🥦", True),
+        ("Farm Fresh", "Green Cabbage (Patta Gobhi)", "1 pc", 38, 28, "🥬", True),
         ("Farm Fresh", "Fresh Spinach (Palak)", "250 g", 34, 26, "🥬", True),
         ("Farm Fresh", "Fresh Methi Leaves (Fenugreek)", "250 g", 38, 29, "🌿", True),
         ("Farm Fresh", "Fresh Mint Leaves (Pudina)", "100 g", 24, 18, "🌿", True),
@@ -219,7 +219,7 @@ CATEGORY_SEED = {
         ("Farm Fresh", "Baby Corn Peeled Pack", "200 g", 58, 47, "🌽", False),
     ],
     "Dairy & Breakfast": [
-        ("Amul", "Amul Taaza Toned Fresh Milk", "500 ml", 28, 28, "🥛", True),
+        ("Amul", "Amul Taaza Toned Fresh Milk", "500 ml", 28, 27, "🥛", True),
         ("Amul", "Amul Gold Full Cream Milk", "500 ml", 34, 34, "🥛", True),
         ("Mother Dairy", "Mother Dairy Toned Milk", "1 L", 56, 55, "🥛", True),
         ("Nandini", "Nandini Blue Toned Milk", "500 ml", 24, 24, "🥛", True),
@@ -479,10 +479,10 @@ CATEGORY_SEED = {
         ("Veeba", "Veeba Pizza & Pasta Sauce", "280 g", 105, 92, "🍝", True),
     ],
     "Household Care": [
-        ("Surf Excel", "Surf Excel Matic Top Load Liquid", "1 L", 235, 204, "🧺", False),
-        ("Surf Excel", "Surf Excel Easy Wash Powder", "1 kg", 142, 128, "🧺", True),
-        ("Surf Excel", "Surf Excel Quick Wash Powder", "1 kg", 215, 194, "🧺", True),
-        ("Ariel", "Ariel Matic Front Load Liquid", "1 L", 245, 214, "🧺", False),
+        ("Surf Excel", "Surf Excel Matic Top Load Liquid", "1 L", 235, 159, "🧺", False),
+        ("Surf Excel", "Surf Excel Easy Wash Powder", "1 kg", 142, 124, "🧺", True),
+        ("Surf Excel", "Surf Excel Quick Wash Powder", "1 kg", 215, 189, "🧺", True),
+        ("Ariel", "Ariel Matic Front Load Liquid", "1 L", 245, 169, "🧺", False),
         ("Tide", "Tide Plus Double Power Jasmine", "1 kg", 138, 124, "🧺", True),
         ("Rin", "Rin Detergent Bar Pack of 4", "1 kg", 108, 98, "🧼", True),
         ("Comfort", "Comfort After Wash Morning Fresh", "860 ml", 235, 206, "🌸", False),
@@ -1056,6 +1056,28 @@ def main():
         f.write("window.GROCERY_DATASET_STATS = " + json.dumps(DATASET_STATS, ensure_ascii=False) + ";\n")
 
     print(f"Wrote {out_path}: {len(categories)} categories, {len(darkstores)} darkstores, {len(all_products)} total products ({len(market_products)} market + {len(dataset_products)} excel dataset)")
+
+    # Export lightweight catalog index for Vercel Python 6-hour live price sync function
+    api_index_path = os.path.join(ROOT, "api", "catalog_index.json")
+    compact_index = [
+        {
+            "id": p["id"],
+            "brand": p["brand"],
+            "name": p["name"],
+            "weight": p["weight"],
+            "category": p["category"],
+            "mrp": p["mrp"],
+            "price": p["price"],
+            "competitorName": p["competitorName"],
+            "competitorPrice": p["competitorPrice"],
+            "competitorPrices": p["competitorPrices"],
+            "undercut": p["undercut"],
+        }
+        for p in all_products
+    ]
+    with open(api_index_path, "w", encoding="utf-8") as jf:
+        json.dump(compact_index, jf, ensure_ascii=False)
+    print(f"Wrote {api_index_path}: {len(compact_index)} SKUs indexed for 6-hour automated live sync")
 
 
 if __name__ == "__main__":
