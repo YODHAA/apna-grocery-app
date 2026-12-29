@@ -3,7 +3,7 @@
 > **Brand Name:** `Grocery` (replaces `Blinkit` and `Apna_App` everywhere — UI, copy, metadata, receipts, darkstore labels, and analytics)  
 > **Feature Name:** `Grocery Smart Fee` (Confirmed: **3-Tier Fee Structure** — `₹99` / `₹199` / `₹399`)  
 > **Market & Currency:** **India (`INR` / `₹` everywhere**, `en-IN` formatting, Indian cities/pincodes, UPI / RuPay / Cards / Cash on Delivery)  
-> **Visual Theme:** **Fresh Organic Forest Green + Google Material 3 Clarity** derived from the 6 reference screens in `images/` — **100% Light Background** across every webpage, modal, drawer, bottom sheet, and mobile app screen  
+> **Visual Theme:** **Fresh Organic Forest Green (`Images/`) + Google Material 3 Clarity + [coss ui](https://coss.com/ui) Component Craft** — **100% Light Background** across every webpage, modal, drawer, bottom sheet, and mobile app screen  
 > **Target Platforms:** **Fully Responsive Desktop Webpage + Mobile App Experience** (Mobile-First Responsive PWA with native-style light bottom navigation on mobile and full storefront layout on desktop)
 
 ---
@@ -111,6 +111,13 @@ Derived directly from the 6 reference screenshots in `images/`, adapted for the 
 - **Numeric Rule:** `font-variant-numeric: tabular-nums` globally so `₹` prices, countdowns, and dynamic fee totals stay rock-steady.
 - **Two-Tone Section Headings (Signature Reference Pattern):**
   - First half in `#18201B`, key accent words in Forest Green `#3D7F5D` (e.g., `Featured ` **`Categories`**, `Featured ` **`Products`**, `Deal ` **`Of The Day`**, `Best ` **`Selling Products`**).
+
+### coss ui (`https://coss.com/ui`) Component & Token Architecture
+We adopt **coss ui** design-system conventions across all website and mobile app screens:
+- **Semantic CSS Custom Properties:** Define root tokens (`--background`, `--foreground`, `--card`, `--card-foreground`, `--popover`, `--primary`, `--primary-foreground`, `--secondary`, `--muted`, `--muted-foreground`, `--accent`, `--destructive`, `--border`, `--input`, `--ring`) so every screen stays consistent across desktop and mobile.
+- **Opaque Hairline Borders + Subtle Bottom Micro-Shadows:** Pair crisp 1px opaque borders (`#DCE3DF`) with delicate bottom shadows (`0 1px 2px rgba(24, 32, 27, 0.05)`) for tactile light-mode depth without heavy drop shadows.
+- **Accessible Primitives & Focus Rings:** Keyboard-navigable dialogs, bottom sheets, tabs, switches, and segmented controls with clear `2px` `--ring` focus outlines and `aria-*` semantics.
+- **Clean Micro-Components:** Compact pill badges, inline info popovers for each fee line, crisp sliders for the Margin Simulator, and subtle toast snackbars.
 
 ### Signature Layout Sections (From `images/` Reference Screens)
 1. **Clean Light Top Navigation Bar:**

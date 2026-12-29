@@ -75,6 +75,7 @@ All product economics and fee thresholds are grounded in the 5 files inside [`da
 
 Full specification and visual tokens are documented in [`design-system.md`](./design-system.md), derived from the reference screens in [`Images/`](./Images):
 
+- **Design Reference:** Combines the organic grocery visual system from [`Images/`](./Images), Google Material 3 clarity, and [**coss ui**](https://coss.com/ui) component craft (semantic CSS tokens, opaque hairline borders with subtle bottom micro-shadows, accessible dialogs/sheets/badges/sliders).
 - **Strictly Light Surfaces Everywhere:** `#FFFFFF` primary canvas, `#F7F9F8` section bands, `#EFF6F1` soft-mint offer containers, and crisp light modals/drawers/bottom sheets.
 - **Palette:** Organic Forest Green (`#3D7F5D`), Warm Gold (`#F4B400`), Google Blue Info (`#1A73E8`), Alert Red (`#D93025`).
 - **Localization:** Indian `INR (₹)` formatting with `tabular-nums`, Indian shopper/customer/delivery-partner avatars, and local Indian grocery catalog.
