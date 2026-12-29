@@ -102,7 +102,7 @@ class handler(BaseHTTPRequestHandler):
                 "liveInternetMatches": meta.get("liveInternetMatches", 0),
                 "dropsCount": meta.get("dropsCount", 0),
                 "increasesCount": meta.get("increasesCount", 0),
-                "priceAlerts": meta.get("priceAlerts", []),
+                "priceAlerts": (meta.get("priceAlerts") or [])[:100],
                 "sources": meta.get("sources", []),
                 "overrides": overrides,
                 "history": history,

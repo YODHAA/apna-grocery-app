@@ -276,7 +276,7 @@ def build_analytics_snapshot():
             "activePriceDrops": sync_meta.get("dropsCount", 0),
             "activePriceIncreases": sync_meta.get("increasesCount", 0),
             "categoryBenchmarks": category_benchmarks,
-            "recentPriceAlerts": price_alerts[:20],
+            "recentPriceAlerts": price_alerts[:100],
         },
         "jsonLd": json_ld,
     }

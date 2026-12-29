@@ -331,7 +331,9 @@
         }
       });
 
-      state.priceAlerts = Array.from(alertMap.values()).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+      state.priceAlerts = Array.from(alertMap.values())
+        .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || "") || Math.abs(b.delta) - Math.abs(a.delta))
+        .slice(0, 100);
 
       // Save current snapshot as user's local price history for future comparisons
       const nextHistory = {};

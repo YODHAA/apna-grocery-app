@@ -266,7 +266,7 @@ def run_price_sync(trigger_source="vercel-schedule-6h"):
         "activeOverrides": len(overrides),
         "dropsCount": drops_count,
         "increasesCount": increases_count,
-        "priceAlerts": price_alerts[:40],
+        "priceAlerts": price_alerts[:100],
         "matchedSamples": matched_samples,
         "sources": sources,
     }
