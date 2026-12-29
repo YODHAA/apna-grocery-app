@@ -2082,19 +2082,147 @@
     });
 
     // Close modals on backdrop / Escape
-    ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop", "mapModalBackdrop", "compareModalBackdrop"].forEach((id) => {
-      document.getElementById(id).addEventListener("click", (e) => {
-        if (e.target.id === id) e.currentTarget.hidden = true;
-      });
+    ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop", "mapModalBackdrop", "compareModalBackdrop", "installModalBackdrop"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener("click", (e) => {
+          if (e.target.id === id) e.currentTarget.hidden = true;
+        });
+      }
     });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         closeCartDrawer();
-        ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop", "mapModalBackdrop", "compareModalBackdrop"].forEach(
-          (id) => (document.getElementById(id).hidden = true)
+        ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop", "mapModalBackdrop", "compareModalBackdrop", "installModalBackdrop"].forEach(
+          (id) => {
+            const el = document.getElementById(id);
+            if (el) el.hidden = true;
+          }
         );
       }
     });
+  }
+
+  /* ---------------- OPTIONAL PWA APP INSTALL (ANDROID / iOS / DESKTOP) ---------------- */
+  let deferredInstallPrompt = null;
+  const INSTALL_DISMISSED_KEY = "apna_pwa_install_dismissed_v1";
+
+  function isAppInstalledStandalone() {
+    return (
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function hideInstallUi() {
+    const hdrBtn = document.getElementById("installAppBtn");
+    const banner = document.getElementById("pwaInstallBanner");
+    if (hdrBtn) hdrBtn.hidden = true;
+    if (banner) banner.hidden = true;
+  }
+
+  function openInstallGuideModal() {
+    const body = document.getElementById("installModalBody");
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const hasNativePrompt = Boolean(deferredInstallPrompt);
+    body.innerHTML = `
+      <div style="display:flex; align-items:center; gap:12px; padding:12px; background:var(--primary-soft); border:1px solid var(--primary-border); border-radius:12px; margin-bottom:12px;">
+        <img src="assets/icon-192.png" alt="Apna Grocery App Icon" style="width:48px; height:48px; border-radius:12px;" />
+        <div>
+          <strong style="font-size:14.5px; color:var(--foreground);">Apna Grocery Mobile &amp; Desktop App</strong>
+          <div style="font-size:12px; color:var(--muted-foreground);">Lightweight · Zero Play Store download · Instant 10-min grocery checkout</div>
+        </div>
+      </div>
+      ${
+        hasNativePrompt
+          ? `<button type="button" class="btn-primary" id="modalNativeInstallBtn" style="width:100%; margin-bottom:12px;">📲 Install Apna Grocery Now (1-Click)</button>`
+          : ""
+      }
+      <div class="install-step-card" ${isIos ? 'style="border-color:var(--primary); background:var(--primary-soft);"' : ""}>
+        <strong>📱 On iPhone / iPad (Safari)</strong>
+        <div>1. Tap the <strong>Share</strong> icon (<strong>⎙</strong>) at the bottom of Safari.</div>
+        <div>2. Scroll down and tap <strong>Add to Home Screen</strong> → <strong>Add</strong>.</div>
+      </div>
+      <div class="install-step-card">
+        <strong>🤖 On Android (Chrome / Edge)</strong>
+        <div>1. Tap the browser menu (<strong>⋮</strong>) at the top-right.</div>
+        <div>2. Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</div>
+      </div>
+      <div class="install-step-card" style="margin-bottom:0;">
+        <strong>💻 On Desktop (Chrome / Edge / Brave)</strong>
+        <div>Click the <strong>Install icon (⊕)</strong> on the right side of the browser address bar and confirm <strong>Install</strong>.</div>
+      </div>
+    `;
+    document.getElementById("installModalBackdrop").hidden = false;
+    const nativeBtn = document.getElementById("modalNativeInstallBtn");
+    if (nativeBtn) {
+      nativeBtn.addEventListener("click", triggerPwaInstall);
+    }
+  }
+
+  async function triggerPwaInstall() {
+    if (isAppInstalledStandalone()) {
+      showToast("Apna Grocery is already installed on this device!");
+      hideInstallUi();
+      return;
+    }
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      const banner = document.getElementById("pwaInstallBanner");
+      if (banner) banner.hidden = true;
+      document.getElementById("installModalBackdrop").hidden = true;
+      if (choice && choice.outcome === "accepted") {
+        showToast("Installing Apna Grocery app on your device!");
+      }
+      return;
+    }
+    openInstallGuideModal();
+  }
+
+  function initPwaInstall() {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    if (isAppInstalledStandalone()) {
+      hideInstallUi();
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const hdrBtn = document.getElementById("installAppBtn");
+      if (hdrBtn) hdrBtn.hidden = false;
+      const banner = document.getElementById("pwaInstallBanner");
+      if (banner && !localStorage.getItem(INSTALL_DISMISSED_KEY)) {
+        banner.hidden = false;
+      }
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      hideInstallUi();
+      showToast("Apna Grocery app installed! Open it anytime from your home screen.");
+    });
+
+    ["installAppBtn", "footerInstallBtn", "pwaBannerInstallBtn"].forEach((id) => {
+      const btn = document.getElementById(id);
+      if (btn) btn.addEventListener("click", triggerPwaInstall);
+    });
+    const dismissBtn = document.getElementById("pwaBannerDismissBtn");
+    if (dismissBtn) {
+      dismissBtn.addEventListener("click", () => {
+        localStorage.setItem(INSTALL_DISMISSED_KEY, "1");
+        document.getElementById("pwaInstallBanner").hidden = true;
+      });
+    }
+    const closeInstallModalBtn = document.getElementById("closeInstallModalBtn");
+    if (closeInstallModalBtn) {
+      closeInstallModalBtn.addEventListener("click", () => {
+        document.getElementById("installModalBackdrop").hidden = true;
+      });
+    }
   }
 
   /* ---------------- INIT ---------------- */
@@ -2102,6 +2230,7 @@
   bindEvents();
   renderAll();
   startCountdown();
+  initPwaInstall();
   syncLivePricesFromBackend();
   syncOrdersFromBackend();
   syncRatingsFromBackend();

@@ -4,9 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#3D7F5D" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Apna Grocery" />
   <title>Apna Grocery — India's Lowest-Price Smart Fee Grocery Store</title>
   <link rel="icon" type="image/svg+xml" href="/assets/apna-grocery-logo.svg" />
-  <link rel="apple-touch-icon" href="/assets/apna-grocery-logo.svg" />
+  <link rel="apple-touch-icon" href="/assets/icon-192.png" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -43,7 +46,10 @@
       </nav>
 
       <div class="header-actions">
-        <button type="button" class="btn-outline-pill" id="openOtpBtn" title="Optional +91 Mobile OTP Login">
+        <button type="button" class="btn-install-pill" id="installAppBtn" title="Optional: Install Apna Grocery as an app on your phone or desktop">
+          <span>📲</span><span>Install App</span>
+        </button>
+        <button type="button" class="btn-outline-pill" id="openOtpBtn" title="Sign in with Email ID or Google / Microsoft / Yahoo">
           <img src="assets/delivery-partner-indian.jpg" alt="Profile" class="mini-avatar" />
           <span id="userProfileLabel">Sign in</span>
         </button>
@@ -696,6 +702,31 @@
     </div>
   </div>
 
+  <!-- Optional Install Apna Grocery App Modal (iOS / Android / Desktop — 100% Light) -->
+  <div class="modal-backdrop" id="installModalBackdrop" hidden>
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="installModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="installModalTitle">Install Apna Grocery App <span class="optional-pill">Optional</span></h3>
+          <p class="modal-sub">Shop faster with 1-tap home screen access — works on Android, iPhone &amp; Desktop</p>
+        </div>
+        <button type="button" class="icon-close" id="closeInstallModalBtn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="installModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Optional Dismissible PWA Install Banner (Shown only when browser offers 1-click install) -->
+  <div class="pwa-install-banner" id="pwaInstallBanner" hidden>
+    <img src="assets/icon-192.png" alt="Apna Grocery App" style="width:40px; height:40px; border-radius:10px; flex-shrink:0;" />
+    <div style="flex:1; min-width:0;">
+      <strong style="font-size:13px; display:block; color:var(--foreground);">Install Apna Grocery App</strong>
+      <span style="font-size:11.5px; color:var(--muted-foreground);">Optional · 1-tap access, faster checkout</span>
+    </div>
+    <button type="button" class="btn-primary" id="pwaBannerInstallBtn" style="padding:7px 12px; font-size:12px;">Install</button>
+    <button type="button" class="icon-close" id="pwaBannerDismissBtn" aria-label="Dismiss install prompt" style="width:28px; height:28px; font-size:13px;">✕</button>
+  </div>
+
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
@@ -723,6 +754,7 @@
           <li>Any UPI App via Razorpay</li>
           <li>Bengaluru · Ahmedabad · Vijayawada</li>
           <li>Price-Lock Verified · ₹0 Hidden Fees</li>
+          <li><button type="button" class="btn-inline-rate" id="footerInstallBtn">📲 Install Apna Grocery App (Optional)</button></li>
         </ul>
       </div>
     </div>
