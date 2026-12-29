@@ -9,7 +9,6 @@
   const CATEGORIES = window.GROCERY_CATEGORIES || [];
   const DARKSTORES = window.GROCERY_DARKSTORES || [];
   const SmartFee = window.GrocerySmartFee;
-  const RAZORPAY_UPI_URL = SmartFee.SMART_FEE_CONFIG.razorpayUpiLink;
 
   const STORAGE_CART_KEY = "grocery_smart_fee_cart_v2";
   const STORAGE_ORDERS_KEY = "grocery_smart_fee_orders_v2";
@@ -1110,7 +1109,204 @@
     document.getElementById("compareModalBackdrop").hidden = false;
   }
 
-  /* ---------------- CHECKOUT + DEDICATED UPI RAZORPAY PAYMENT PAGE ---------------- */
+  /* ---------------- CHECKOUT + AMOUNT-LOCKED RAZORPAY PAYMENT FLOW ---------------- */
+  function buildRazorpayRequestBody(mode) {
+    const store = getSelectedStore();
+    return {
+      mode,
+      items: getCartItems().map((it) => ({ id: it.id, qty: it.qty })),
+      storePriceFactor: store && store.priceFactor ? store.priceFactor : 1.0,
+      rainSurgeActive: Boolean(state.rainSurgeActive),
+      origin: window.location.origin,
+      customer: {
+        name: state.user && state.user.name ? state.user.name : "Apna Grocery Shopper",
+        email: state.user && state.user.email ? state.user.email : "",
+        contact: state.user && state.user.mobile ? state.user.mobile : "",
+      },
+    };
+  }
+
+  function showRazorpaySetupNotice(grandTotal, customMsg) {
+    const noticeEl = document.getElementById("razorpayStatusNotice");
+    if (!noticeEl) return;
+    noticeEl.hidden = false;
+    noticeEl.innerHTML = `
+      <div style="background:#fffbeb; border:1px solid #f59e0b; border-radius:10px; padding:12px; font-size:12.5px; color:#78350f;">
+        <strong style="display:block; margin-bottom:4px;">🔒 Amount-Locked Razorpay Requires API Keys on Vercel</strong>
+        <p style="margin:0 0 6px;">${escapeHtml(
+          customMsg ||
+            `Static rzp.io links allow editing the amount and have been disabled. To lock the exact checkout total (${SmartFee.formatINR(grandTotal)}) so customers cannot edit it on Razorpay, add your Razorpay API keys in Vercel:`
+        )}</p>
+        <div style="font-family:monospace; font-size:11.5px; background:#fff; border:1px solid #fde68a; border-radius:6px; padding:6px 8px; color:#1f2937;">
+          RAZORPAY_KEY_ID=rzp_live_... (or rzp_test_...)<br/>
+          RAZORPAY_KEY_SECRET=your_secret_key
+        </div>
+        <p style="margin:6px 0 0; font-size:11.5px;">Once added in Vercel → Settings → Environment Variables and redeployed, both the in-page Razorpay Checkout &amp; Locked Payment Page automatically pre-fill and lock <strong>${SmartFee.formatINR(grandTotal)}</strong> (non-editable).</p>
+      </div>
+    `;
+  }
+
+  async function startLockedRazorpayCheckout(mode) {
+    const displayed = getBreakdown();
+    if (displayed.isEmpty) return;
+
+    const btnId = mode === "payment_link" ? "razorpayLockedLinkBtn" : "razorpayLockedModalBtn";
+    const btn = document.getElementById(btnId);
+    const prevHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = mode === "payment_link" ? "Creating locked Razorpay page..." : "Locking exact amount with Razorpay...";
+    }
+
+    try {
+      const res = await fetch("/api/razorpay_checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildRazorpayRequestBody(mode)),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        showToast(data.error || "Unable to create locked Razorpay order.");
+        showRazorpaySetupNotice(displayed.grandTotal, data.error || "Razorpay order creation failed.");
+        return;
+      }
+
+      if (!data.configured) {
+        showRazorpaySetupNotice(data.grandTotal || displayed.grandTotal, data.message);
+        showToast("Configure RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET in Vercel to activate locked Razorpay checkout.");
+        return;
+      }
+
+      // Verify server-computed amount matches displayed cart total (Price-Lock Parity ₹0 diff!)
+      if (Number(data.grandTotal) !== Number(displayed.grandTotal)) {
+        showToast(`Price refreshed to exact server total ${SmartFee.formatINR(data.grandTotal)}.`);
+      }
+
+      if (mode === "payment_link" && data.paymentLinkUrl) {
+        // Persist pending checkout snapshot so callback return completes the order cleanly
+        saveJSON("apna_pending_rzp_checkout_v1", {
+          paymentLinkId: data.paymentLinkId,
+          referenceId: data.referenceId,
+          grandTotal: data.grandTotal,
+          paymentMethod: state.paymentMethod === "CARD" ? "RuPay / Card (Razorpay Locked)" : "UPI (Razorpay Locked)",
+        });
+        window.location.href = data.paymentLinkUrl;
+        return;
+      }
+
+      // Standard Checkout (`checkout.js`) bound to server-created `order_id` -> 100% locked non-editable amount!
+      if (typeof window.Razorpay !== "function") {
+        showToast("Razorpay Checkout script failed to load. Please refresh and try again.");
+        return;
+      }
+
+      const rzp = new window.Razorpay({
+        key: data.keyId,
+        amount: data.amountPaise,
+        currency: data.currency || "INR",
+        order_id: data.orderId,
+        name: "Apna Grocery",
+        description: `Exact Smart Fee Order Total (${SmartFee.formatINR(data.grandTotal)} · Locked)`,
+        image: `${window.location.origin}/assets/apna-grocery-logo.svg`,
+        prefill: {
+          name: state.user && state.user.name ? state.user.name : "",
+          email: state.user && state.user.email ? state.user.email : "",
+          contact: state.user && state.user.mobile ? `+91${String(state.user.mobile).replace(/\D/g, "").slice(-10)}` : "",
+          method: state.paymentMethod === "CARD" ? "card" : "upi",
+        },
+        readonly: {
+          amount: true,
+        },
+        theme: { color: "#3D7F5D" },
+        handler: async function (response) {
+          try {
+            const vRes = await fetch("/api/razorpay_verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                mode: "checkout",
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              }),
+            });
+            const vData = await vRes.json();
+            if (!vRes.ok || !vData.verified) {
+              showToast("Payment signature verification failed. Please contact support.");
+              return;
+            }
+            await completeOrder({
+              verifiedPaymentId: vData.paymentId,
+              razorpayOrderId: vData.orderId,
+              verifiedLockedAmount: true,
+            });
+          } catch {
+            showToast("Network error verifying payment signature.");
+          }
+        },
+        modal: {
+          ondismiss: function () {
+            showToast("Razorpay payment cancelled. Your cart is saved.");
+          },
+        },
+      });
+      rzp.open();
+    } catch {
+      showRazorpaySetupNotice(displayed.grandTotal, "Server endpoint /api/razorpay_checkout is unreachable in local static preview.");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = prevHtml;
+      }
+    }
+  }
+
+  async function handleRazorpayCallbackReturn() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("rzp_link_callback") !== "1") return;
+    const status = params.get("razorpay_payment_link_status");
+    const paymentId = params.get("razorpay_payment_id");
+    const linkId = params.get("razorpay_payment_link_id");
+    const refId = params.get("razorpay_payment_link_reference_id");
+    const signature = params.get("razorpay_signature");
+
+    // Clean callback params from URL immediately
+    window.history.replaceState({}, "", window.location.pathname);
+
+    if (status !== "paid" || !paymentId || !linkId || !signature) {
+      showToast("Razorpay payment was not completed.");
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/razorpay_verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "payment_link",
+          razorpay_payment_id: paymentId,
+          razorpay_payment_link_id: linkId,
+          razorpay_payment_link_reference_id: refId,
+          razorpay_payment_link_status: status,
+          razorpay_signature: signature,
+        }),
+      });
+      const vData = await res.json();
+      if (res.ok && vData.verified) {
+        await completeOrder({
+          verifiedPaymentId: vData.paymentId,
+          razorpayOrderId: vData.paymentLinkId,
+          verifiedLockedAmount: true,
+        });
+      } else {
+        showToast("Razorpay payment verification failed.");
+      }
+    } catch {
+      showToast("Could not verify Razorpay return callback.");
+    }
+  }
+
   function openCheckoutModal() {
     const displayed = getBreakdown();
     if (displayed.isEmpty) return;
@@ -1121,38 +1317,42 @@
     const parity = SmartFee.verifyCheckoutParity(displayed, finalPayload);
     const store = getSelectedStore();
 
-    document.getElementById("checkoutModalTitle").textContent = "Apna Grocery Checkout & UPI Payment";
+    document.getElementById("checkoutModalTitle").textContent = "Apna Grocery Checkout & Locked Payment";
     document.getElementById("checkoutModalSub").textContent = `Delivering in ${store.etaMinutes} mins from ${store.name}`;
 
-    const paymentSectionHtml =
-      state.paymentMethod === "UPI"
-        ? `
+    const isRazorpayOnline = state.paymentMethod === "UPI" || state.paymentMethod === "CARD";
+    const paymentSectionHtml = isRazorpayOnline
+      ? `
           <div class="upi-pay-box">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <strong style="font-size:14px;">Pay via Any Indian UPI App (Razorpay)</strong>
-              <span class="rule-badge badge-green">Instant · Zero Extra Fee</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <strong style="font-size:14px;">🔒 Locked Razorpay ${state.paymentMethod === "CARD" ? "Card / RuPay" : "UPI"} Payment</strong>
+              <span class="rule-badge badge-green">Amount Non-Editable · ${SmartFee.formatINR(finalPayload.grandTotal)}</span>
+            </div>
+            <div style="font-size:12px; color:var(--muted-foreground);">
+              Exact checkout total <strong>${SmartFee.formatINR(finalPayload.grandTotal)}</strong> is computed server-side &amp; cryptographically locked on Razorpay — the amount <strong>cannot be edited</strong> on the payment page.
             </div>
             <div class="upi-apps-row">
               <span class="upi-app-chip">Google Pay</span>
               <span class="upi-app-chip">PhonePe</span>
               <span class="upi-app-chip">Paytm</span>
               <span class="upi-app-chip">BHIM UPI</span>
-              <span class="upi-app-chip">Amazon Pay</span>
+              <span class="upi-app-chip">RuPay / Card</span>
             </div>
-            <a href="${RAZORPAY_UPI_URL}" target="_blank" rel="noopener noreferrer" class="btn-razorpay-link" id="razorpayPayNowLink">
-              <span>Pay ${SmartFee.formatINR(finalPayload.grandTotal)} securely via Razorpay UPI</span>
-              <span>Open UPI Link ↗</span>
-            </a>
-            <button type="button" class="btn-outline-green" style="width:100%;" id="confirmOrderBtn">
-              ✓ I've Completed UPI Payment — Generate Receipt
+            <button type="button" class="btn-razorpay-link" style="width:100%; border:none; cursor:pointer; font-family:inherit;" id="razorpayLockedModalBtn">
+              <span>🔒 Pay Exact ${SmartFee.formatINR(finalPayload.grandTotal)} via Razorpay</span>
+              <span>Locked Checkout →</span>
             </button>
+            <button type="button" class="btn-outline-green" style="width:100%;" id="razorpayLockedLinkBtn">
+              Open Amount-Locked Razorpay Page (${SmartFee.formatINR(finalPayload.grandTotal)}) ↗
+            </button>
+            <div id="razorpayStatusNotice" hidden></div>
           </div>
         `
-        : `
+      : `
           <button type="button" class="btn-checkout-full" id="confirmOrderBtn">
             <div class="checkout-btn-left">
               <strong>${SmartFee.formatINR(finalPayload.grandTotal)}</strong>
-              <span>EXACT INR AMOUNT (${state.paymentMethod === "COD" ? "CASH ON DELIVERY" : "CARD / RUPAY"})</span>
+              <span>EXACT INR AMOUNT (CASH ON DELIVERY)</span>
             </div>
             <span class="checkout-btn-right">Place Order on Apna Grocery →</span>
           </button>
@@ -1193,7 +1393,7 @@
     document.getElementById("checkoutModalBackdrop").hidden = false;
   }
 
-  async function completeOrder() {
+  async function completeOrder(paymentMeta) {
     const displayed = getBreakdown();
     if (displayed.isEmpty) return;
     const finalPayload = SmartFee.calculateSmartFees(getCartItems(), {
@@ -1206,7 +1406,15 @@
       return;
     }
 
+    const pMeta = paymentMeta || {};
     const store = getSelectedStore();
+    const payLabel =
+      state.paymentMethod === "COD"
+        ? "Cash on Delivery"
+        : pMeta.verifiedPaymentId
+        ? `${state.paymentMethod === "CARD" ? "RuPay / Card" : "UPI"} (Razorpay Verified · ${pMeta.verifiedPaymentId})`
+        : `${state.paymentMethod === "CARD" ? "RuPay / Card" : "UPI"} (Razorpay)`;
+
     const order = {
       orderId: "GRC-" + Math.floor(100000 + Math.random() * 900000),
       placedAt: new Date().toLocaleString("en-IN"),
@@ -1216,7 +1424,9 @@
       storeName: store.name,
       city: store.city,
       etaMinutes: store.etaMinutes,
-      paymentMethod: state.paymentMethod === "UPI" ? "UPI (Razorpay)" : state.paymentMethod === "CARD" ? "RuPay / Card" : "Cash on Delivery",
+      paymentMethod: payLabel,
+      razorpayPaymentId: pMeta.verifiedPaymentId || "",
+      razorpayOrderId: pMeta.razorpayOrderId || "",
       items: getCartItems(),
       breakdown: finalPayload,
     };
@@ -1604,6 +1814,14 @@
         openCheckoutModal();
         return;
       }
+      if (e.target.closest("#razorpayLockedModalBtn")) {
+        startLockedRazorpayCheckout("checkout");
+        return;
+      }
+      if (e.target.closest("#razorpayLockedLinkBtn")) {
+        startLockedRazorpayCheckout("payment_link");
+        return;
+      }
       if (e.target.closest("#confirmOrderBtn")) {
         completeOrder();
       }
@@ -1875,4 +2093,5 @@
   syncLivePricesFromBackend();
   syncOrdersFromBackend();
   syncRatingsFromBackend();
+  handleRazorpayCallbackReturn();
 })();
