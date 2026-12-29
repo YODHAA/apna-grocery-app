@@ -4,7 +4,7 @@
 **Orders API (Upstash Redis):** https://apna-grocery-app.vercel.app/api/orders  
 **UPI Checkout Link (Razorpay):** https://rzp.io/rzp/HiDVZ6Ln
 
-A transparent, contribution-margin-aware grocery storefront and **Smart Fee** pricing system built for the **Indian market (`INR` / `₹`)**. Every SKU is guaranteed **₹1–₹10 lower** than Zepto, Swiggy Instamart, Amazon Fresh & Blinkit, designed to work seamlessly across **desktop webpages** and **mobile app experiences** with a strictly **light-surface** visual system inspired by fresh organic grocery design, Google Material 3 clarity, and `coss.com/ui`.
+A transparent, contribution-margin-aware grocery storefront and **Smart Fee** pricing system built for the **Indian market (`INR` / `₹`)**. Every SKU is guaranteed **₹1–₹10 lower** than Zepto, Swiggy Instamart, Amazon Fresh, Blinkit, **JioMart**, **BigBasket** & **Country Delight**, designed to work seamlessly across **desktop webpages** and **mobile app experiences** with a strictly **light-surface** visual system inspired by fresh organic grocery design, Google Material 3 clarity, and `coss.com/ui`.
 
 ---
 

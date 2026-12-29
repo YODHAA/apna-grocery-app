@@ -1,13 +1,22 @@
 /**
- * Grocery Admin Console — Separate Admin Portal (Passcode: ADMIN5050)
+ * Apna Grocery Admin Console — Separate Admin Portal (Passcode: ADMIN5050)
  * Fetches live Orders, Registered Users & Ratings from Upstash Redis APIs
- * + Audits all 569 Indian SKUs against Zepto / Instamart / Amazon Fresh / Blinkit
+ * + Audits all 569 Indian SKUs against Zepto / Instamart / Amazon Fresh / Blinkit / JioMart / BigBasket / Country Delight
  */
 (function () {
   "use strict";
 
   const PRODUCTS = window.GROCERY_PRODUCTS || [];
   const CATEGORIES = window.GROCERY_CATEGORIES || [];
+  const ALL_COMPETITORS = window.GROCERY_COMPETITORS || [
+    "Zepto",
+    "Swiggy Instamart",
+    "Amazon Fresh",
+    "Blinkit",
+    "JioMart",
+    "BigBasket",
+    "Country Delight",
+  ];
   const SmartFee = window.GrocerySmartFee;
   const ADMIN_SESSION_KEY = "grocery_admin_passcode_v1";
 
@@ -20,6 +29,7 @@
     storageMode: "upstash-redis",
     catalogQuery: "",
     catalogCategory: "All",
+    catalogCompetitor: "All",
     sim: { storeFormat: "High-Density Hub", cityTier: "All", smallCutoff: 99, freeDeliveryCutoff: 199, nudgeLiftPct: 22 },
   };
 
@@ -203,19 +213,58 @@
     const q = state.catalogQuery.trim().toLowerCase();
     const list = PRODUCTS.filter((p) => {
       if (state.catalogCategory !== "All" && p.category !== state.catalogCategory) return false;
-      if (q && !`${p.name} ${p.brand} ${p.competitorName} ${p.category}`.toLowerCase().includes(q)) return false;
+      if (state.catalogCompetitor !== "All") {
+        const hasComp = p.competitorPrices && p.competitorPrices[state.catalogCompetitor] !== undefined;
+        if (!hasComp) return false;
+      }
+      const compKeys = p.competitorPrices ? Object.keys(p.competitorPrices).join(" ") : "";
+      if (q && !`${p.name} ${p.brand} ${p.competitorName} ${compKeys} ${p.category}`.toLowerCase().includes(q)) return false;
       return true;
     });
     const shown = list.slice(0, 100);
+    const fmtCell = (p, name) => {
+      const val = p.competitorPrices && p.competitorPrices[name];
+      if (!val) return `<span style="color:var(--subtle-ink);">—</span>`;
+      const isLowestRival = p.competitorName === name;
+      return isLowestRival
+        ? `<strong style="color:var(--accent-gold-text);">${SmartFee.formatINR(val)}</strong>`
+        : `${SmartFee.formatINR(val)}`;
+    };
     document.getElementById("adminCatalogTable").innerHTML = `
-      <p style="font-size:12px; color:var(--muted-foreground); margin-bottom:8px;">Showing ${shown.length} of ${list.length} matching SKUs (every SKU strictly ₹1–₹10 lower than Zepto / Instamart / Amazon Fresh / Blinkit).</p>
+      <p style="font-size:12px; color:var(--muted-foreground); margin-bottom:8px;">Showing ${shown.length} of ${list.length} matching SKUs (every SKU strictly ₹1–₹10 lower than Zepto, Swiggy Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket &amp; Country Delight).</p>
       <div class="admin-table-wrap">
         <table class="admin-table">
-          <thead><tr><th>SKU</th><th>Category</th><th>Apna Grocery Price</th><th>Competitor</th><th>Undercut</th><th>Status</th></tr></thead>
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>Apna Grocery</th>
+              <th>Beat By</th>
+              <th>JioMart</th>
+              <th>BigBasket</th>
+              <th>Country Delight</th>
+              <th>Zepto</th>
+              <th>Instamart</th>
+              <th>Amazon Fresh</th>
+              <th>Blinkit</th>
+              <th>Status</th>
+            </tr>
+          </thead>
           <tbody>
             ${shown
               .map(
-                (p) => `<tr><td><strong>${esc(p.name)}</strong> <span style="color:var(--subtle-ink);">(${esc(p.weight)})</span></td><td>${esc(p.category)}</td><td><strong>${SmartFee.formatINR(p.price)}</strong></td><td>${esc(p.competitorName)} (${SmartFee.formatINR(p.competitorPrice)})</td><td><span class="rule-badge badge-green">↓ ₹${p.undercut} lower</span></td><td>${p.inStock ? `<span style="color:var(--primary); font-weight:700;">In Stock</span>` : `<span style="color:var(--destructive); font-weight:700;">OOS</span>`}</td></tr>`
+                (p) => `<tr>
+                  <td><strong>${esc(p.name)}</strong> <span style="color:var(--subtle-ink);">(${esc(p.weight)})</span></td>
+                  <td><strong style="color:var(--primary);">${SmartFee.formatINR(p.price)}</strong></td>
+                  <td><span class="rule-badge badge-green">↓ ₹${p.undercut} vs ${esc(p.competitorName)}</span></td>
+                  <td>${fmtCell(p, "JioMart")}</td>
+                  <td>${fmtCell(p, "BigBasket")}</td>
+                  <td>${fmtCell(p, "Country Delight")}</td>
+                  <td>${fmtCell(p, "Zepto")}</td>
+                  <td>${fmtCell(p, "Swiggy Instamart")}</td>
+                  <td>${fmtCell(p, "Amazon Fresh")}</td>
+                  <td>${fmtCell(p, "Blinkit")}</td>
+                  <td>${p.inStock ? `<span style="color:var(--primary); font-weight:700;">In Stock</span>` : `<span style="color:var(--destructive); font-weight:700;">OOS</span>`}</td>
+                </tr>`
               )
               .join("")}
           </tbody>
@@ -254,7 +303,7 @@
     loadAdminData();
   }
 
-  // Init category dropdown
+  // Init category & competitor dropdowns
   const catSel = document.getElementById("adminCatalogCategory");
   catSel.innerHTML =
     `<option value="All">All 11 Categories (${PRODUCTS.length} SKUs)</option>` +
@@ -262,6 +311,20 @@
       const cnt = PRODUCTS.filter((p) => p.category === c.name).length;
       return `<option value="${esc(c.name)}">${esc(c.name)} (${cnt} SKUs)</option>`;
     }).join("");
+
+  const compSel = document.getElementById("adminCatalogCompetitor");
+  if (compSel) {
+    compSel.innerHTML =
+      `<option value="All">All 7 Competitors</option>` +
+      ALL_COMPETITORS.map((name) => {
+        const cnt = PRODUCTS.filter((p) => p.competitorPrices && p.competitorPrices[name] !== undefined).length;
+        return `<option value="${esc(name)}">${esc(name)} (${cnt} SKUs)</option>`;
+      }).join("");
+    compSel.addEventListener("change", (e) => {
+      state.catalogCompetitor = e.target.value;
+      renderCatalogAudit();
+    });
+  }
 
   // Events
   document.getElementById("adminLoginBtn").addEventListener("click", async () => {

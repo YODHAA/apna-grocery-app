@@ -72,13 +72,13 @@
             type="search"
             id="searchInput"
             class="search-input"
-            placeholder='Search "Amul milk", "coriander", "Maggi", "coffee" — guaranteed ₹1–₹10 lower than Zepto/Instamart/Blinkit...'
+            placeholder='Search "Amul milk", "coriander", "JioMart", "BigBasket", "Country Delight" — ₹1–₹10 lower...'
             autocomplete="off"
           />
         </div>
         <div class="lowest-price-pill">
           <span class="lp-dot"></span>
-          <span><strong>Lowest Price Guarantee:</strong> ₹1–₹10 cheaper than Zepto, Instamart, Amazon Fresh &amp; Blinkit</span>
+          <span><strong>Lowest Price Guarantee:</strong> ₹1–₹10 cheaper than Zepto, Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket &amp; Country Delight</span>
         </div>
       </div>
     </div>
@@ -103,7 +103,7 @@
             For <span class="text-green">Quality Groceries</span>
           </h1>
           <p class="hero-desc">
-            Every SKU priced <strong>₹1–₹10 lower</strong> than Zepto, Swiggy Instamart, Amazon Fresh &amp; Blinkit — with <strong>zero hidden checkout fees</strong>. Know your exact delivery cost in INR before you pay via UPI.
+            Every SKU priced <strong>₹1–₹10 lower</strong> than Zepto, Swiggy Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket &amp; Country Delight — with <strong>zero hidden checkout fees</strong>. Know your exact delivery cost in INR before you pay via UPI.
           </p>
           <div class="hero-cta-row">
             <button type="button" class="btn-primary" id="heroShopNowBtn">Shop now</button>
@@ -205,7 +205,7 @@
           <div class="weekly-offer-copy">
             <span class="offer-eyebrow">Weekly Smart Fee Promise</span>
             <h3>Best Quality, Healthy and<br /><span class="text-green">Fresh Indian Grocery</span></h3>
-            <p>Beat Zepto, Instamart, Amazon Fresh &amp; Blinkit by ₹1–₹10 on every single SKU, plus save up to ₹50 in Smart Fees on ₹399+ baskets.</p>
+            <p>Beat Zepto, Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket &amp; Country Delight by ₹1–₹10 on every single SKU, plus save up to ₹50 in Smart Fees on ₹399+ baskets.</p>
             <div class="offer-actions">
               <button type="button" class="btn-primary" id="offerUnder100Btn">Shop Under ₹100 Add-Ons</button>
               <button type="button" class="btn-outline-green" id="offerSimulatorBtn">Open Margin Simulator</button>
@@ -251,7 +251,7 @@
       <div class="container">
         <div class="section-header-center">
           <h2>Deal <span class="text-green">Of The Day</span></h2>
-          <p class="section-desc">Top-rated Indian staples priced up to ₹10 below Zepto, Amazon Fresh &amp; Blinkit</p>
+          <p class="section-desc">Top-rated Indian staples priced up to ₹10 below Zepto, Amazon Fresh, Blinkit, JioMart, BigBasket &amp; Country Delight</p>
         </div>
         <div class="deal-grid" id="dealOfDayGrid"></div>
 
@@ -485,7 +485,7 @@
           <div class="rule-item">
             <span class="rule-badge badge-blue">Lowest Price Guarantee</span>
             <h4>₹1–₹10 Lower Than Every Competitor</h4>
-            <p>Every SKU is benchmarked against Zepto, Swiggy Instamart, Amazon Fresh &amp; Blinkit and priced ₹1–₹10 lower, with Price-Lock Parity (`₹0 diff`) at UPI checkout.</p>
+            <p>Every SKU is benchmarked against Zepto, Swiggy Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket &amp; Country Delight and priced ₹1–₹10 lower, with Price-Lock Parity (`₹0 diff`) at UPI checkout.</p>
           </div>
         </div>
       </div>
@@ -679,6 +679,20 @@
     </div>
   </div>
 
+  <!-- Live 7-App Price Comparison Modal (100% Light) -->
+  <div class="modal-backdrop" id="compareModalBackdrop" hidden>
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="compareModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="compareModalTitle">Live Price Comparison</h3>
+          <p class="modal-sub" id="compareModalSub">Apna Grocery vs Zepto, Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket &amp; Country Delight</p>
+        </div>
+        <button type="button" class="icon-close" id="closeCompareModalBtn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="compareModalBody"></div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
@@ -690,7 +704,7 @@
           <img src="assets/apna-grocery-logo.svg" alt="Apna Grocery Logo" class="brand-logo-img" style="width:34px; height:34px;" />
           <span class="brand-text"><strong>Apna Grocery</strong> <small>India · Smart Fee</small></span>
         </div>
-        <p class="footer-note">India's transparent quick-commerce grocery store — ₹1–₹10 lower than Zepto, Instamart, Amazon Fresh &amp; Blinkit, with zero hidden checkout fees.</p>
+        <p class="footer-note">India's transparent quick-commerce grocery store — ₹1–₹10 lower than Zepto, Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket &amp; Country Delight, with zero hidden checkout fees.</p>
       </div>
       <div>
         <h4>Smart Fee Tiers</h4>

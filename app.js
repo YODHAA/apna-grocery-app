@@ -95,9 +95,16 @@
       if (factor === 1.0 || p.price < 40) return p;
       const adjusted = Math.max(10, Math.round(p.price * factor));
       const compPrice = Math.max(adjusted + 1, p.competitorPrice);
+      const scaledMap = {};
+      if (p.competitorPrices) {
+        for (const [k, v] of Object.entries(p.competitorPrices)) {
+          scaledMap[k] = Math.max(adjusted + 1, v);
+        }
+      }
       return {
         ...p,
         price: adjusted,
+        competitorPrices: p.competitorPrices ? scaledMap : undefined,
         undercut: Math.min(10, Math.max(1, compPrice - adjusted)),
       };
     });
@@ -586,7 +593,8 @@
       if (state.inStockOnly && !p.inStock) return false;
       if (state.oosDemoOnly && p.inStock) return false;
       if (q) {
-        const hay = `${p.name} ${p.brand} ${p.category} ${p.weight} ${p.competitorName}`.toLowerCase();
+        const compKeys = p.competitorPrices ? Object.keys(p.competitorPrices).join(" ") : "";
+        const hay = `${p.name} ${p.brand} ${p.category} ${p.weight} ${p.competitorName} ${compKeys}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -665,7 +673,10 @@
             </div>
             <h3 class="product-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</h3>
             <div class="product-weight">${escapeHtml(p.weight)} · ⚡ ${p.deliveryMins} mins</div>
-            <div class="price-match-badge">↓ ₹${p.undercut} lower than ${escapeHtml(p.competitorName)} (₹${p.competitorPrice})</div>
+            <button type="button" class="price-match-badge" data-compare-id="${escapeHtml(p.id)}" title="Compare prices across Zepto, Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket & Country Delight">
+              <span>↓ ₹${p.undercut} vs ${escapeHtml(p.competitorName)} (₹${p.competitorPrice})</span>
+              <span class="price-match-compare-cta">· Compare ${p.competitorPrices ? Object.keys(p.competitorPrices).length : 7} ▾</span>
+            </button>
             <div class="product-bottom">
               <div class="price-col">
                 <span class="price-now">${SmartFee.formatINR(p.price)}</span>
@@ -698,6 +709,10 @@
               <div class="product-cat-label" style="font-size:12px;">${escapeHtml(p.category)}</div>
               <h3 style="font-size:16px; font-weight:800; margin:4px 0;">${escapeHtml(p.name)}</h3>
               <div style="font-size:12.5px; color:var(--muted-foreground); margin-bottom:6px;">${escapeHtml(p.weight)} · <span class="star-gold">★</span> ${p.rating}</div>
+              <button type="button" class="price-match-badge" data-compare-id="${escapeHtml(p.id)}" style="margin-top:0; margin-bottom:8px;">
+                <span>Lowest vs ${p.competitorPrices ? Object.keys(p.competitorPrices).length : 7} apps</span>
+                <span class="price-match-compare-cta">· Compare ▾</span>
+              </button>
               <div class="price-col" style="margin-bottom:10px;">
                 <span class="price-now">${SmartFee.formatINR(p.price)}</span>
                 <span class="price-mrp">${SmartFee.formatINR(p.mrp)}</span>
@@ -775,7 +790,7 @@
         <div class="bill-row">
           <div class="bill-label-wrap">
             <span>Items Total (${breakdown.totalUnits} units)</span>
-            ${breakdown.competitorSavings > 0 ? `<span class="bill-sub-note saved">₹${breakdown.competitorSavings} cheaper than Zepto/Instamart/Blinkit</span>` : ""}
+            ${breakdown.competitorSavings > 0 ? `<span class="bill-sub-note saved">₹${breakdown.competitorSavings} cheaper than JioMart / BigBasket / Country Delight / Zepto / Blinkit</span>` : ""}
           </div>
           <div>
             ${breakdown.mrpTotal > breakdown.itemTotal ? `<span class="fee-strike">${SmartFee.formatINR(breakdown.mrpTotal)}</span>` : ""}
@@ -876,9 +891,10 @@
         `
         : "";
 
+    const cartItems = getCartItems();
     const itemsHtml = `
       <div class="drawer-card">
-        ${getCartItems()
+        ${cartItems
           .map(
             (it) => `
           <div class="cart-item-row">
@@ -900,7 +916,139 @@
       </div>
     `;
 
-    body.innerHTML = savingsHtml + progressHtml + addonsHtml + itemsHtml + buildBillDetailsHtml(breakdown, "Live");
+    // Live 7-App Basket Comparison Card (Zepto, Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket, Country Delight)
+    const allApps = window.GROCERY_COMPETITORS || [
+      "Zepto",
+      "Swiggy Instamart",
+      "Amazon Fresh",
+      "Blinkit",
+      "JioMart",
+      "BigBasket",
+      "Country Delight",
+    ];
+    const rivalTotals = allApps
+      .map((appName) => {
+        let coveredItems = 0;
+        let rivalSum = 0;
+        let apnaSum = 0;
+        for (const it of cartItems) {
+          const rPrice = it.competitorPrices && it.competitorPrices[appName];
+          if (rPrice) {
+            coveredItems += it.qty;
+            rivalSum += rPrice * it.qty;
+            apnaSum += it.price * it.qty;
+          }
+        }
+        if (coveredItems === 0) return null;
+        return {
+          name: appName,
+          total: rivalSum,
+          saved: Math.max(0, rivalSum - apnaSum),
+          partial: coveredItems < breakdown.totalUnits,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.total - b.total);
+
+    const basketCompareHtml =
+      rivalTotals.length > 0
+        ? `
+          <div class="drawer-card">
+            <div class="bill-title">
+              <span>Basket Price Comparison (7 Apps)</span>
+              <span class="addons-tag" style="background:var(--primary-soft); color:var(--primary);">Live INR</span>
+            </div>
+            <div class="basket-compare-grid">
+              <div class="basket-compare-item is-apna">
+                <span style="font-weight:800; color:var(--primary); font-size:13px;">Apna Grocery (You Pay — Items)</span>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <strong style="font-size:14px; color:var(--foreground);">${SmartFee.formatINR(breakdown.itemTotal)}</strong>
+                  <span class="compare-winner-pill">LOWEST</span>
+                </div>
+              </div>
+              ${rivalTotals
+                .map(
+                  (r) => `
+                <div class="basket-compare-item">
+                  <span class="basket-compare-name">${escapeHtml(r.name)}${r.partial ? " (fresh/dairy)" : ""}</span>
+                  <div class="basket-compare-val">
+                    <span>${SmartFee.formatINR(r.total)}</span>
+                    <span class="basket-compare-diff">Save ${SmartFee.formatINR(r.saved)}</span>
+                  </div>
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          </div>
+        `
+        : "";
+
+    body.innerHTML = savingsHtml + progressHtml + addonsHtml + itemsHtml + buildBillDetailsHtml(breakdown, "Live") + basketCompareHtml;
+  }
+
+  function openCompareModal(productId) {
+    const p = getActiveProducts().find((x) => x.id === productId);
+    if (!p) return;
+    const map = p.competitorPrices || { [p.competitorName]: p.competitorPrice };
+    const entries = Object.entries(map).sort((a, b) => a[1] - b[1]);
+    const qty = state.cart[p.id] || 0;
+
+    document.getElementById("compareModalTitle").textContent = `Compare Prices across ${entries.length} Apps`;
+    document.getElementById("compareModalSub").textContent = `${p.name} (${p.weight}) · MRP ${SmartFee.formatINR(p.mrp)}`;
+
+    const body = document.getElementById("compareModalBody");
+    body.innerHTML = `
+      <div class="compare-product-head">
+        <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" onerror="this.style.display='none';" />
+        <div style="flex:1; min-width:0;">
+          <div style="font-size:11px; font-weight:700; color:var(--primary);">${escapeHtml(p.category)}</div>
+          <strong style="font-size:14.5px; display:block;">${escapeHtml(p.name)}</strong>
+          <span style="font-size:12px; color:var(--muted-foreground);">${escapeHtml(p.weight)} · MRP ${SmartFee.formatINR(p.mrp)} · ★ ${p.rating}</span>
+        </div>
+      </div>
+
+      <div class="compare-list">
+        <div class="compare-row is-winner">
+          <div class="compare-app-info">
+            <img src="assets/apna-grocery-logo.svg" alt="Apna Grocery" style="width:20px; height:20px;" />
+            <span>Apna Grocery</span>
+          </div>
+          <div class="compare-price-side">
+            <strong style="font-size:16px; color:var(--primary);">${SmartFee.formatINR(p.price)}</strong>
+            <span class="compare-winner-pill">LOWEST PRICE</span>
+          </div>
+        </div>
+        ${entries
+          .map(([appName, rPrice]) => {
+            const diff = Math.max(1, rPrice - p.price);
+            return `
+              <div class="compare-row">
+                <div class="compare-app-info">
+                  <span>${escapeHtml(appName)}</span>
+                </div>
+                <div class="compare-price-side">
+                  <span style="font-weight:700; color:var(--muted-foreground);">${SmartFee.formatINR(rPrice)}</span>
+                  <span class="compare-save-pill">You save ${SmartFee.formatINR(diff)}</span>
+                </div>
+              </div>
+            `;
+          })
+          .join("")}
+      </div>
+
+      <div style="margin-top:14px; display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:12px; border-top:1px solid var(--border);">
+        <span style="font-size:12px; color:var(--muted-foreground);">Guaranteed ₹1–₹10 lower than every rival</span>
+        ${
+          !p.inStock
+            ? `<span class="oos-tag" style="position:static;">Out of Stock</span>`
+            : qty > 0
+            ? `<div class="qty-stepper"><button type="button" class="qty-btn" data-action="dec" data-id="${escapeHtml(p.id)}">−</button><span class="qty-val">${qty}</span><button type="button" class="qty-btn" data-action="inc" data-id="${escapeHtml(p.id)}">+</button></div>`
+            : `<button type="button" class="btn-primary" style="padding:8px 16px; font-size:13px;" data-action="inc" data-id="${escapeHtml(p.id)}">🛍️ Add at ${SmartFee.formatINR(p.price)}</button>`
+        }
+      </div>
+    `;
+    document.getElementById("compareModalBackdrop").hidden = false;
   }
 
   /* ---------------- CHECKOUT + DEDICATED UPI RAZORPAY PAYMENT PAGE ---------------- */
@@ -1324,6 +1472,10 @@
       const act = e.target.closest("[data-action][data-id]");
       if (act) {
         updateQuantity(act.dataset.id, act.dataset.action === "inc" ? 1 : -1);
+        const cmpBackdrop = document.getElementById("compareModalBackdrop");
+        if (cmpBackdrop && !cmpBackdrop.hidden && e.target.closest("#compareModalBody")) {
+          openCompareModal(act.dataset.id);
+        }
         return;
       }
 
@@ -1600,6 +1752,17 @@
     document.getElementById("closeOtpModalBtn").addEventListener("click", () => {
       document.getElementById("otpModalBackdrop").hidden = true;
     });
+    document.getElementById("closeCompareModalBtn").addEventListener("click", () => {
+      document.getElementById("compareModalBackdrop").hidden = true;
+    });
+
+    // Open 7-App Price Comparison modal when clicking any product's price-match badge
+    document.body.addEventListener("click", (e) => {
+      const cmpBtn = e.target.closest("[data-compare-id]");
+      if (cmpBtn) {
+        openCompareModal(cmpBtn.dataset.compareId);
+      }
+    });
 
     // Simulator controls
     document.getElementById("simStoreFormatGroup").addEventListener("click", (e) => {
@@ -1630,7 +1793,7 @@
     });
 
     // Close modals on backdrop / Escape
-    ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop", "mapModalBackdrop"].forEach((id) => {
+    ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop", "mapModalBackdrop", "compareModalBackdrop"].forEach((id) => {
       document.getElementById(id).addEventListener("click", (e) => {
         if (e.target.id === id) e.currentTarget.hidden = true;
       });
@@ -1638,7 +1801,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         closeCartDrawer();
-        ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop", "mapModalBackdrop"].forEach(
+        ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop", "mapModalBackdrop", "compareModalBackdrop"].forEach(
           (id) => (document.getElementById(id).hidden = true)
         );
       }

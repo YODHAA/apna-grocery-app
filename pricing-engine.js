@@ -4,7 +4,7 @@
  * Implements all 5 Acceptance Criteria + 11 Data-Driven Strategy Pillars:
  *  - 3-Tier INR Smart Fee (₹99 No Small Cart, ₹199 FREE Delivery, ₹399 Zero Handling)
  *  - Upfront Rain / Peak Surge (₹15)
- *  - Lowest Price Guarantee savings vs Zepto / Swiggy Instamart / Amazon Fresh / Blinkit (₹1-₹10 lower per SKU)
+ *  - Lowest Price Guarantee savings vs Zepto / Swiggy Instamart / Amazon Fresh / Blinkit / JioMart / BigBasket / Country Delight (₹1-₹10 lower per SKU)
  *  - "Pay Less by Adding More" Arbitrage detector (₹180-₹199 price cliff)
  *  - Staple-First, Stock-Safe Smart Add-On recommender
  *  - Runtime Checkout Parity Verification (verifyCheckoutParity -> ₹0 diff)

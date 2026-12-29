@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-Builds catalog-data.js for Grocery from data-set/ + 50 authentic Indian grocery SKUs
+Builds catalog-data.js for Apna Grocery from data-set/ + 50 authentic Indian grocery SKUs
 in EACH of the 11 categories (550+ total products) benchmarked against
-Zepto, Swiggy Instamart, Amazon Fresh, and Blinkit with a strict ₹1-₹10 Lowest Price Guarantee.
+Zepto, Swiggy Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket, and Country Delight
+with a strict ₹1-₹10 Lowest Price Guarantee.
 """
 
 import csv
@@ -14,7 +15,48 @@ import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATASET_DIR = os.path.join(ROOT, "data-set")
-COMPETITORS = ["Zepto", "Swiggy Instamart", "Amazon Fresh", "Blinkit"]
+ALL_COMPETITORS = [
+    "Zepto",
+    "Swiggy Instamart",
+    "Amazon Fresh",
+    "Blinkit",
+    "JioMart",
+    "BigBasket",
+    "Country Delight",
+]
+CORE_COMPETITORS = [
+    "Zepto",
+    "Swiggy Instamart",
+    "Amazon Fresh",
+    "Blinkit",
+    "JioMart",
+    "BigBasket",
+]
+COUNTRY_DELIGHT_CATEGORIES = {
+    "Fruits & Vegetables",
+    "Dairy & Breakfast",
+    "Grocery & Staples",
+    "Cold Drinks & Juices",
+}
+
+
+def build_competitor_prices(category, mrp, base_comp_price, seed_idx):
+    """Build realistic multi-competitor price map where Apna Grocery beats EVERY rival by ₹1-₹10+."""
+    rivals = ALL_COMPETITORS if category in COUNTRY_DELIGHT_CATEGORIES else CORE_COMPETITORS
+    lowest_rival = rivals[seed_idx % len(rivals)]
+    prices = {}
+    for offset_idx, rival in enumerate(rivals):
+        if rival == lowest_rival:
+            prices[rival] = base_comp_price
+        else:
+            # Deterministic small spread above lowest rival, capped at MRP (or base+2 when base==mrp)
+            spread = 1 + ((seed_idx + offset_idx * 3) % 5)
+            cap = max(mrp, base_comp_price)
+            p_val = min(cap, base_comp_price + spread)
+            if p_val < base_comp_price:
+                p_val = base_comp_price
+            prices[rival] = p_val
+    return lowest_rival, prices
 
 
 def read_category_icons():
@@ -93,14 +135,16 @@ def read_darkstore_records():
 
             if pid not in products:
                 is_oos = (row.get("Availability") or "").strip() == "Out Of Stock" and idx > 14
+                comp_name, comp_prices = build_competitor_prices(category, mrp, competitor_price, idx)
                 products[pid] = {
                     "id": f"ds_{pid}",
-                    "brand": (row.get("brand") or "Grocery").strip(),
+                    "brand": (row.get("brand") or "Apna Grocery").strip(),
                     "name": name,
                     "weight": (row.get("grammage") or "1 pack").strip(),
                     "mrp": mrp,
-                    "competitorName": COMPETITORS[idx % len(COMPETITORS)],
+                    "competitorName": comp_name,
                     "competitorPrice": competitor_price,
+                    "competitorPrices": comp_prices,
                     "price": our_price,
                     "undercut": undercut,
                     "category": category,
@@ -952,8 +996,8 @@ def build_category_products():
         slug = "".join(ch for ch in cat_name.lower() if ch.isalpha())[:4]
         for i, (brand, name, weight, mrp, comp_price, emoji, is_staple) in enumerate(rows, start=1):
             global_idx += 1
-            comp_name = COMPETITORS[global_idx % len(COMPETITORS)]
-            # Strict ₹1 to ₹10 lower than competitor price!
+            comp_name, comp_prices = build_competitor_prices(cat_name, mrp, comp_price, global_idx)
+            # Strict ₹1 to ₹10 lower than lowest competitor price!
             if comp_price <= 20:
                 undercut = 1 + (i % 2)  # ₹1-₹2 lower on micro items
             elif comp_price <= 60:
@@ -966,6 +1010,7 @@ def build_category_products():
             our_price = max(10, comp_price - undercut)
             actual_undercut = comp_price - our_price
             assert 1 <= actual_undercut <= 10, f"Undercut out of bounds for {name}: {actual_undercut}"
+            assert all(our_price < v for v in comp_prices.values()), f"Apna price not strictly lower than all rivals for {name}"
 
             # Keep 1 demo OOS item per category (item #7) to showcase OOS Substitute flow
             in_stock = not (i == 7)
@@ -977,6 +1022,7 @@ def build_category_products():
                 "mrp": mrp,
                 "competitorName": comp_name,
                 "competitorPrice": comp_price,
+                "competitorPrices": comp_prices,
                 "price": our_price,
                 "undercut": actual_undercut,
                 "category": cat_name,
@@ -1001,8 +1047,9 @@ def main():
 
     out_path = os.path.join(ROOT, "catalog-data.js")
     with open(out_path, "w", encoding="utf-8") as f:
-        f.write("// Auto-generated for Grocery: 50 Indian SKUs in each of 11 categories (550) + Excel dataset SKUs\n")
-        f.write("// Lowest Price Guarantee: every SKU priced ₹1-₹10 below Zepto, Swiggy Instamart, Amazon Fresh, and Blinkit\n")
+        f.write("// Auto-generated for Apna Grocery: 50 Indian SKUs in each of 11 categories (550) + Excel dataset SKUs\n")
+        f.write("// Lowest Price Guarantee: every SKU priced ₹1-₹10 below Zepto, Swiggy Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket & Country Delight\n")
+        f.write("window.GROCERY_COMPETITORS = " + json.dumps(ALL_COMPETITORS, ensure_ascii=False) + ";\n\n")
         f.write("window.GROCERY_CATEGORIES = " + json.dumps(categories, ensure_ascii=False) + ";\n\n")
         f.write("window.GROCERY_DARKSTORES = " + json.dumps(darkstores, ensure_ascii=False) + ";\n\n")
         f.write("window.GROCERY_PRODUCTS = " + json.dumps(all_products, ensure_ascii=False) + ";\n\n")
