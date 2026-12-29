@@ -285,4 +285,26 @@ class handler(BaseHTTPRequestHandler):
             self._send(200, {"ok": True, "email": email, "registered": registered})
             return
 
+        # 6. Consume One-Time OAuth Session Token (after Google / Microsoft / Yahoo OAuth callback)
+        if action == "consume_oauth_token":
+            tok = str(body.get("token") or "").strip()
+            if not tok:
+                self._send(400, {"ok": False, "error": "Missing OAuth token"})
+                return
+            url, token = get_redis_config()
+            if not url or not token:
+                self._send(503, {"ok": False, "error": "Session store unavailable"})
+                return
+            try:
+                raw_u = redis_cmd(["GET", f"grocery:oauth_session:{tok}"])
+                if not raw_u:
+                    self._send(401, {"ok": False, "error": "OAuth session expired. Please sign in again."})
+                    return
+                redis_cmd(["DEL", f"grocery:oauth_session:{tok}"])
+                user_obj = json.loads(raw_u)
+                self._send(200, {"ok": True, "registered": True, "user": user_obj})
+            except Exception as exc:
+                self._send(500, {"ok": False, "error": str(exc)[:120]})
+            return
+
         self._send(400, {"ok": False, "error": "Unsupported action"})

@@ -540,18 +540,20 @@
     }));
 
     for (const d of DEFAULT_TESTIMONIALS) {
-      if (combined.length >= 6) break;
       if (combined.length < 3) combined.push(d);
     }
 
+    // Keep ALL verified positive feedback in newest-first order inside a scrollable rail
     grid.innerHTML = combined
-      .slice(0, 6)
       .map(
-        (t) => `
+        (t, idx) => `
         <article class="testimonial-card">
           <div class="testimonial-stars">
             <span>${"★".repeat(t.stars)}${"☆".repeat(5 - t.stars)}</span>
-            <span class="rule-badge badge-green" style="font-size:10.5px;">${escapeHtml(t.tag)}</span>
+            <div style="display:flex; gap:4px; align-items:center;">
+              ${idx === 0 && livePositive.length > 0 ? `<span class="rule-badge badge-emerald" style="font-size:10px;">✨ Latest</span>` : ""}
+              <span class="rule-badge badge-green" style="font-size:10.5px;">${escapeHtml(t.tag)}</span>
+            </div>
           </div>
           <p class="testimonial-quote">“${escapeHtml(t.comment)}”</p>
           <div class="testimonial-author">
@@ -709,14 +711,14 @@
       positiveRecent.length > 0
         ? `
           <div style="display:flex; flex-direction:column; gap:8px;">
-            <strong style="font-size:13px;">Verified Bengaluru Ratings (${sum.totalRatings} · Avg ★ ${sum.averageRating})</strong>
+            <strong style="font-size:13px;">Latest Verified Bengaluru Ratings (${positiveRecent.length} shown · Avg ★ ${sum.averageRating})</strong>
+            <div class="reviews-scroll-list">
             ${positiveRecent
-              .slice(0, 5)
               .map(
-                (r) => `
+                (r, idx) => `
               <div class="review-feed-item">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <strong>${escapeHtml(r.customerName || "Bengaluru Shopper")}</strong>
+                  <strong>${escapeHtml(r.customerName || "Bengaluru Shopper")}${idx === 0 ? ` <span class="rule-badge badge-emerald" style="font-size:10px; margin-left:4px;">Latest</span>` : ""}</strong>
                   <span style="color:var(--accent-gold); font-weight:800;">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span>
                 </div>
                 ${r.tag ? `<span class="rule-badge badge-green" style="margin-top:4px;">${escapeHtml(r.tag)}</span>` : ""}
@@ -725,6 +727,7 @@
             `
               )
               .join("")}
+            </div>
           </div>
         `
         : `<p style="font-size:12.5px; color:var(--muted-foreground); text-align:center;">Be the first to share an optional rating for Grocery!</p>`;
@@ -886,9 +889,30 @@
     }
   }
 
+  function deriveNameFromEmail(email) {
+    const local = String(email || "").split("@")[0];
+    const clean = local.replace(/[._\-+0-9]+/g, " ").trim();
+    if (!clean) return "Shopper";
+    return clean
+      .split(/\s+/)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+      .join(" ");
+  }
+
+  function getWelcomeName(user) {
+    if (!user) return "";
+    if (user.email) return deriveNameFromEmail(user.email);
+    return user.name || "Shopper";
+  }
+
   function renderUserLabel() {
     const lbl = document.getElementById("userProfileLabel");
-    lbl.textContent = state.user && state.user.name ? state.user.name.split(" ")[0] : "Sign in";
+    if (state.user && (state.user.email || state.user.name)) {
+      const displayName = getWelcomeName(state.user);
+      lbl.textContent = `Welcome, ${displayName.split(" ")[0]}`;
+    } else {
+      lbl.textContent = "Sign in";
+    }
   }
 
   function renderHeaderCart(breakdown) {
@@ -2239,33 +2263,18 @@
     });
 
     document.getElementById("openOtpBtn").addEventListener("click", () => {
-      document.getElementById("socialProviderForm").hidden = true;
+      clearAuthStatusBanner();
       renderAuthModalState();
       document.getElementById("otpModalBackdrop").hidden = false;
     });
 
-    // Social Login (Google / Microsoft / Yahoo)
-    const providerMeta = {
-      google: { title: "Continue with Google", label: "Your Google Account Email *", placeholder: "e.g. aarav@gmail.com" },
-      microsoft: { title: "Continue with Microsoft", label: "Your Microsoft Account Email *", placeholder: "e.g. aarav@outlook.com" },
-      yahoo: { title: "Continue with Yahoo", label: "Your Yahoo Account Email *", placeholder: "e.g. aarav@yahoo.co.in" },
-    };
-    let activeSocialProvider = "google";
-
+    // Real OAuth 2.0 Redirect (Google / Microsoft / Yahoo) — no manual email/name popup!
     document.querySelectorAll("[data-social-provider]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        activeSocialProvider = btn.dataset.socialProvider;
-        const meta = providerMeta[activeSocialProvider];
-        document.getElementById("socialProviderTitle").textContent = meta.title;
-        document.getElementById("socialEmailLabel").textContent = meta.label;
-        document.getElementById("socialEmailInput").placeholder = meta.placeholder;
-        document.getElementById("socialProviderForm").hidden = false;
-        document.getElementById("socialEmailInput").focus();
+        const provider = btn.dataset.socialProvider;
+        showToast(`Redirecting to ${provider.toUpperCase()} Sign-In...`);
+        window.location.href = `/api/oauth_start?provider=${encodeURIComponent(provider)}`;
       });
-    });
-
-    document.getElementById("cancelSocialBtn").addEventListener("click", () => {
-      document.getElementById("socialProviderForm").hidden = true;
     });
 
     function clearAuthStatusBanner() {
@@ -2292,7 +2301,6 @@
       const swBtn = document.getElementById("switchToSignupWithEmailBtn");
       if (swBtn) {
         swBtn.addEventListener("click", () => {
-          document.getElementById("socialProviderForm").hidden = true;
           clearAuthStatusBanner();
           document.querySelectorAll("#authModeTabs .seg-btn").forEach((tab) => {
             tab.classList.toggle("active", tab.dataset.authTab === "signup");
@@ -2301,56 +2309,80 @@
           const sEmail = document.getElementById("signupEmailInput");
           if (sEmail) sEmail.value = email;
           const sName = document.getElementById("signupNameInput");
-          if (sName) sName.focus();
+          if (sName) sName.value = deriveNameFromEmail(email);
         });
       }
     }
 
-    document.getElementById("socialSubmitBtn").addEventListener("click", async () => {
-      clearAuthStatusBanner();
-      const email = document.getElementById("socialEmailInput").value.trim().toLowerCase();
-      const name = document.getElementById("socialNameInput").value.trim();
-      if (!email.includes("@")) {
-        showToast(`Please enter a valid ${activeSocialProvider.toUpperCase()} email address.`);
+    function showOAuthSetupNotice(provider) {
+      const pUpper = String(provider || "google").toUpperCase();
+      const b = document.getElementById("authStatusBanner");
+      if (!b) return;
+      b.hidden = false;
+      b.innerHTML = `
+        <div style="background:#fffbeb; border:1px solid #f59e0b; border-radius:10px; padding:11px 12px; font-size:12px; color:#78350f; margin-bottom:10px;">
+          <strong style="display:block; margin-bottom:4px;">🔐 ${escapeHtml(pUpper)} OAuth 2.0 App Keys Required on Vercel</strong>
+          <p style="margin:0 0 6px;">Add <code>${escapeHtml(pUpper)}_CLIENT_ID</code> &amp; <code>${escapeHtml(pUpper)}_CLIENT_SECRET</code> in Vercel Environment Variables with Redirect URI:</p>
+          <div style="font-family:monospace; font-size:11px; background:#fff; border:1px solid #fde68a; border-radius:6px; padding:5px 7px; word-break:break-all;">
+            ${escapeHtml(window.location.origin)}/api/oauth_callback?provider=${escapeHtml(provider)}
+          </div>
+        </div>
+      `;
+    }
+
+    async function handleOAuthReturn() {
+      const params = new URLSearchParams(window.location.search);
+      const oauthToken = params.get("oauth_token");
+      const authError = params.get("auth_error");
+      const oauthSetup = params.get("oauth_setup");
+      const provider = params.get("provider") || "google";
+      const email = params.get("email") || "";
+
+      if (!oauthToken && !authError && !oauthSetup) return;
+      window.history.replaceState({}, "", window.location.pathname);
+
+      if (oauthSetup) {
+        renderAuthModalState();
+        showOAuthSetupNotice(oauthSetup);
+        document.getElementById("otpModalBackdrop").hidden = false;
         return;
       }
-      const btn = document.getElementById("socialSubmitBtn");
-      btn.disabled = true;
-      btn.textContent = "Checking DB registration...";
-      try {
-        const res = await fetch("/api/auth", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "social_login",
-            provider: activeSocialProvider,
-            email,
-            name,
-          }),
-        });
-        const data = await res.json();
-        if (res.status === 404 || data.code === "NOT_REGISTERED" || data.registered === false) {
-          showNotRegisteredFlag(email, activeSocialProvider.toUpperCase(), data.error);
-          showToast("Not yet registered! Please sign up with this Email ID first.");
-          return;
-        }
-        if (!res.ok || !data.ok || !data.user) {
-          showToast(data.error || "Unable to verify account right now.");
-          return;
-        }
-        state.user = data.user;
-        saveJSON(STORAGE_USER_KEY, state.user);
-        document.getElementById("socialProviderForm").hidden = true;
-        document.getElementById("otpModalBackdrop").hidden = true;
-        renderUserLabel();
-        showToast(`Verified & signed in with ${activeSocialProvider.toUpperCase()} as ${data.user.name}!`);
-      } catch {
-        showToast("Unable to reach auth DB. Please try again.");
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Continue & Sign In";
+
+      if (authError === "NOT_REGISTERED" && email) {
+        renderAuthModalState();
+        showNotRegisteredFlag(email, provider.toUpperCase(), `Not yet registered! ${email} has not signed up on Apna Grocery yet.`);
+        document.getElementById("otpModalBackdrop").hidden = false;
+        return;
       }
-    });
+
+      if (authError) {
+        showToast(`${provider.toUpperCase()} Sign-In was not completed (${authError}).`);
+        return;
+      }
+
+      if (oauthToken) {
+        try {
+          const res = await fetch("/api/auth", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "consume_oauth_token", token: oauthToken }),
+          });
+          const data = await res.json();
+          if (res.ok && data.ok && data.user) {
+            state.user = data.user;
+            saveJSON(STORAGE_USER_KEY, state.user);
+            renderUserLabel();
+            syncUserActivityToAdmin(null, true);
+            showToast(`👋 Welcome, ${getWelcomeName(state.user)}!`);
+          } else {
+            showToast(data.error || "OAuth sign-in expired. Please try again.");
+          }
+        } catch {
+          showToast("Unable to complete OAuth sign-in.");
+        }
+      }
+    }
+    handleOAuthReturn();
     document.getElementById("authModeTabs").addEventListener("click", (e) => {
       const btn = e.target.closest(".seg-btn");
       if (!btn) return;
@@ -2420,7 +2452,8 @@
         saveJSON(STORAGE_USER_KEY, state.user);
         document.getElementById("otpModalBackdrop").hidden = true;
         renderUserLabel();
-        showToast(`Signed in as ${data.user.name}!`);
+        syncUserActivityToAdmin(null, true);
+        showToast(`👋 Welcome, ${getWelcomeName(state.user)}!`);
       } catch {
         showToast("Unable to reach auth DB. Please try again.");
       } finally {
@@ -2455,7 +2488,6 @@
 
       if (e.target.closest(".rating-signin-btn")) {
         document.getElementById("rateModalBackdrop").hidden = true;
-        document.getElementById("socialProviderForm").hidden = true;
         renderAuthModalState();
         document.getElementById("otpModalBackdrop").hidden = false;
         return;

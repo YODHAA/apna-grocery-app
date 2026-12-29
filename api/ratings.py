@@ -47,7 +47,7 @@ def compute_summary(reviews):
     return {
         "totalRatings": len(stars),
         "averageRating": avg,
-        "recentReviews": reviews[:10],
+        "recentReviews": reviews[:100],
     }
 
 
