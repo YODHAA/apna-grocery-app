@@ -8,6 +8,7 @@ Zepto, Swiggy Instamart, Amazon Fresh, and Blinkit with a strict ₹1-₹10 Lowe
 import csv
 import json
 import os
+import re
 import zipfile
 import xml.etree.ElementTree as ET
 
@@ -712,8 +713,8 @@ DATASET_STATS = {
 
 
 VERIFIED_PHOTOS = {
-    # Specific Fruits & Vegetables
-    "green_chilli": "https://images.unsplash.com/photo-1588252303782-cb80119abd6d?auto=format&fit=crop&w=400&q=80",
+    # 100% Visually Verified Produce & Indian Vegetables (hosted locally in assets/products/ + verified Unsplash)
+    "green_chilli": "assets/products/green_chilli.jpg",
     "bell_pepper": "https://images.unsplash.com/photo-1563565375-f3fdfdbefa83?auto=format&fit=crop&w=400&q=80",
     "tomato": "https://images.unsplash.com/photo-1546094096-0df4bcaaa337?auto=format&fit=crop&w=400&q=80",
     "banana": "https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?auto=format&fit=crop&w=400&q=80",
@@ -722,31 +723,31 @@ VERIFIED_PHOTOS = {
     "lemon": "https://images.unsplash.com/photo-1590502593747-42a996133562?auto=format&fit=crop&w=400&q=80",
     "onion": "https://images.unsplash.com/photo-1618512496248-a07fe83aa8cb?auto=format&fit=crop&w=400&q=80",
     "potato": "https://images.unsplash.com/photo-1518977676601-b53f82aba655?auto=format&fit=crop&w=400&q=80",
-    "ginger": "https://images.unsplash.com/photo-1615485500704-8e990f9900f7?auto=format&fit=crop&w=400&q=80",
+    "ginger": "assets/products/ginger.jpg",
     "garlic": "https://images.unsplash.com/photo-1540148426945-6cf22a6b2383?auto=format&fit=crop&w=400&q=80",
     "greens": "https://images.unsplash.com/photo-1576045057995-568f588f82fb?auto=format&fit=crop&w=400&q=80",
-    "mint_leaves": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Minze.jpg/330px-Minze.jpg",
-    "curry_leaves": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ad/Curry_Trees.jpg/330px-Curry_Trees.jpg",
-    "bitter_gourd": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c1/Momordica_charantia_charantia_-_amantedarmanin_-_133139850.jpeg/330px-Momordica_charantia_charantia_-_amantedarmanin_-_133139850.jpeg",
-    "bottle_gourd": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a2/Courge_encore_verte.jpg/330px-Courge_encore_verte.jpg",
-    "beetroot": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Detroitdarkredbeets.png/330px-Detroitdarkredbeets.png",
-    "bhindi": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/Hong_Kong_Okra_Aug_25_2012.JPG/330px-Hong_Kong_Okra_Aug_25_2012.JPG",
-    "ridge_gourd": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/Luffa_acutangula_Chinese_okra.jpg/330px-Luffa_acutangula_Chinese_okra.jpg",
-    "cauliflower": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Chou-fleur_02.jpg/330px-Chou-fleur_02.jpg",
-    "cabbage": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/Cabbage_and_cross_section_on_white.jpg/330px-Cabbage_and_cross_section_on_white.jpg",
-    "sweet_potato": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/58/Ipomoea_batatas_006.JPG/330px-Ipomoea_batatas_006.JPG",
-    "pumpkin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/FrenchMarketPumpkinsB.jpg/330px-FrenchMarketPumpkinsB.jpg",
+    "mint_leaves": "assets/products/mint_leaves.jpg",
+    "curry_leaves": "assets/products/curry_leaves.jpg",
+    "bitter_gourd": "assets/products/bitter_gourd.jpg",
+    "bottle_gourd": "assets/products/bottle_gourd.jpg",
+    "beetroot": "assets/products/beetroot.png",
+    "bhindi": "assets/products/bhindi.jpg",
+    "ridge_gourd": "assets/products/ridge_gourd.jpg",
+    "cauliflower": "assets/products/cauliflower.jpg",
+    "cabbage": "assets/products/cabbage.jpg",
+    "sweet_potato": "assets/products/sweet_potato.jpg",
+    "pumpkin": "assets/products/pumpkin.jpg",
     "cucumber": "https://images.unsplash.com/photo-1449300079323-02e209d9d3a6?auto=format&fit=crop&w=400&q=80",
     "carrot": "https://images.unsplash.com/photo-1598170845058-32b9d6a5da37?auto=format&fit=crop&w=400&q=80",
     "broccoli": "https://images.unsplash.com/photo-1459411621453-7b03977f4bfc?auto=format&fit=crop&w=400&q=80",
-    "mushroom": "https://images.unsplash.com/photo-1518977956812-cd3dbadaaf31?auto=format&fit=crop&w=400&q=80",
+    "mushroom": "assets/products/mushroom.jpg",
     "corn": "https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&w=400&q=80",
-    "eggplant": "https://images.unsplash.com/photo-1615484477778-ca3b77940c25?auto=format&fit=crop&w=400&q=80",
-    "peas": "https://images.unsplash.com/photo-1587735243615-c03f25aaff15?auto=format&fit=crop&w=400&q=80",
+    "eggplant": "assets/products/eggplant.jpg",
+    "peas": "assets/products/peas.jpg",
     "mango": "https://images.unsplash.com/photo-1553279768-865429fa0078?auto=format&fit=crop&w=400&q=80",
     "grapes": "https://images.unsplash.com/photo-1537640538966-79f369143f8f?auto=format&fit=crop&w=400&q=80",
     "watermelon": "https://images.unsplash.com/photo-1589984662646-e7b2e4962f18?auto=format&fit=crop&w=400&q=80",
-    "pomegranate": "https://images.unsplash.com/photo-1615485290382-441e4d049cb5?auto=format&fit=crop&w=400&q=80",
+    "pomegranate": "assets/products/pomegranate.jpg",
     "coconut": "https://images.unsplash.com/photo-1580984969071-a8da5656c2fb?auto=format&fit=crop&w=400&q=80",
     "strawberry": "https://images.unsplash.com/photo-1464965911861-746a04b4bca6?auto=format&fit=crop&w=400&q=80",
     "avocado": "https://images.unsplash.com/photo-1523049673857-eb18f1d7b578?auto=format&fit=crop&w=400&q=80",
@@ -760,13 +761,13 @@ VERIFIED_PHOTOS = {
     "cheese": "https://images.unsplash.com/photo-1486297678162-eb2a19b0a32d?auto=format&fit=crop&w=400&q=80",
     "yogurt": "https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=400&q=80",
     "eggs": "https://images.unsplash.com/photo-1582722872445-44dc5f7e3c8f?auto=format&fit=crop&w=400&q=80",
-    "oats_cereal": "https://images.unsplash.com/photo-1517673132405-a56a62b18caf?auto=format&fit=crop&w=400&q=80",
+    "oats_cereal": "assets/products/oats_cereal.jpg",
     "coffee": "https://images.unsplash.com/photo-1559056199-641a0ac8b55e?auto=format&fit=crop&w=400&q=80",
     "tea": "https://images.unsplash.com/photo-1564890369478-c89ca6d9cde9?auto=format&fit=crop&w=400&q=80",
     "honey": "https://images.unsplash.com/photo-1587049352851-8d4e89133924?auto=format&fit=crop&w=400&q=80",
     # Staples
     "rice": "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=400&q=80",
-    "flour": "https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=400&q=80",
+    "flour": "assets/products/flour.jpg",
     "dal_pulses": "https://images.unsplash.com/photo-1515543904379-3d757afe72e4?auto=format&fit=crop&w=400&q=80",
     "oil_ghee": "https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=400&q=80",
     "spices": "https://images.unsplash.com/photo-1596040033229-a9821ebd058d?auto=format&fit=crop&w=400&q=80",
@@ -784,8 +785,9 @@ VERIFIED_PHOTOS = {
     "icecream": "https://images.unsplash.com/photo-1497034825429-c343d7c6a68f?auto=format&fit=crop&w=400&q=80",
     "momos_curry": "https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=400&q=80",
     # Non-Food Categories (Strict category-scoped matching!)
-    "household": "https://images.unsplash.com/photo-1585421514738-01798e348b17?auto=format&fit=crop&w=400&q=80",
-    "detergent": "https://images.unsplash.com/photo-1582735689369-4fe89db7114c?auto=format&fit=crop&w=400&q=80",
+    "household": "assets/products/household.jpg",
+    "detergent_liquid": "assets/products/detergent.jpg",
+    "detergent_powder": "assets/products/detergent_wiki.jpg",
     "personal_care": "assets/product-personal-care.jpg",
     "soap_wash": "https://images.unsplash.com/photo-1600857544200-b2f666a9a2ec?auto=format&fit=crop&w=400&q=80",
     "skincare": "https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=400&q=80",
@@ -798,12 +800,17 @@ VERIFIED_PHOTOS = {
 
 
 def resolve_product_image(name, category):
-    """Category-aware, exact product-name matcher so every SKU gets an accurate real photo."""
+    """Category-aware, word-boundary product-name matcher so every SKU gets an accurate real photo."""
     n = name.lower()
+
+    def has_kw(kw):
+        # Use word-boundary matching to avoid substring collisions like
+        # 'lassi' in 'classic', 'surf' in 'surface', 'rin' in 'tamarind', 'cola' in 'chocolate'
+        return re.search(r"(?<![a-z0-9])" + re.escape(kw) + r"(?![a-z0-9])", n) is not None
 
     def match_rules(rules, default_key):
         for keywords, key in rules:
-            if any(kw in n for kw in keywords):
+            if any(has_kw(kw) for kw in keywords):
                 return VERIFIED_PHOTOS[key]
         return VERIFIED_PHOTOS[default_key]
 
@@ -815,7 +822,7 @@ def resolve_product_image(name, category):
             (["banana", "kela"], "banana"),
             (["apple"], "apple"),
             (["lemon", "nimbu"], "lemon"),
-            (["orange", "santra", "mosambi"], "orange"),
+            (["orange", "santra", "mosambi", "sweet lime"], "orange"),
             (["onion", "pyaz"], "onion"),
             (["sweet potato", "shakarkandi"], "sweet_potato"),
             (["potato", "aloo"], "potato"),
@@ -831,35 +838,36 @@ def resolve_product_image(name, category):
             (["cauliflower", "phool gobhi"], "cauliflower"),
             (["cabbage", "patta gobhi"], "cabbage"),
             (["pumpkin", "kaddu"], "pumpkin"),
-            (["coriander", "dhania", "spinach", "palak", "methi"], "greens"),
+            (["coriander", "dhania", "spinach", "palak", "methi", "fenugreek"], "greens"),
             (["broccoli"], "broccoli"),
             (["cucumber", "kheera"], "cucumber"),
             (["carrot", "gajar"], "carrot"),
             (["mushroom"], "mushroom"),
             (["corn"], "corn"),
             (["brinjal", "baingan"], "eggplant"),
-            (["peas", "matar", "beans", "drumstick"], "peas"),
-            (["mango", "papaya"], "mango"),
-            (["grape"], "grapes"),
-            (["watermelon", "muskmelon"], "watermelon"),
+            (["peas", "matar", "beans", "drumstick", "sahjan"], "peas"),
+            (["mango", "papaya", "papita"], "mango"),
+            (["grapes", "grape"], "grapes"),
+            (["watermelon", "tarbooz", "muskmelon", "kharbooja"], "watermelon"),
             (["pomegranate", "anar"], "pomegranate"),
-            (["coconut"], "coconut"),
+            (["coconut", "nariyal"], "coconut"),
             (["strawberry"], "strawberry"),
             (["avocado"], "avocado"),
-            (["kiwi", "guava", "chikoo"], "kiwi"),
+            (["kiwi", "guava", "amrood", "chikoo", "sapota"], "kiwi"),
         ], "vegetables")
 
     if category == "Dairy & Breakfast":
         return match_rules([
+            (["buttermilk"], "milk"),
+            (["peanut butter", "peanut"], "nuts"),
+            (["nutella"], "chocolate"),
             (["dahi", "yogurt", "lassi"], "yogurt"),
             (["paneer", "cheese"], "cheese"),
             (["butter"], "butter"),
-            (["egg"], "eggs"),
+            (["eggs", "egg"], "eggs"),
+            (["oats", "oat", "muesli", "flakes", "chocos"], "oats_cereal"),
             (["bread", "rusk", "chapati", "parota", "idli", "dosa", "poha"], "bread"),
-            (["oat", "muesli", "flakes", "chocos"], "oats_cereal"),
             (["honey", "jam"], "honey"),
-            (["peanut"], "nuts"),
-            (["nutella"], "chocolate"),
             (["coffee", "nescafe", "bru"], "coffee"),
             (["tea", "taj mahal", "red label", "wagh bakri"], "tea"),
         ], "milk")
@@ -867,53 +875,57 @@ def resolve_product_image(name, category):
     if category == "Grocery & Staples":
         return match_rules([
             (["rice", "basmati", "poha"], "rice"),
-            (["atta", "sooji", "maida", "besan"], "flour"),
+            (["atta", "sooji", "rava", "maida", "besan"], "flour"),
             (["dal", "rajma", "chana", "soya"], "dal_pulses"),
-            (["oil", "ghee", "sauce"], "oil_ghee"),
+            (["oil", "ghee", "soy sauce"], "oil_ghee"),
             (["ketchup"], "tomato"),
             (["garlic"], "garlic"),
-            (["honey", "jaggery", "sugar"], "honey"),
-            (["almond", "cashew", "kaju", "makhana"], "nuts"),
-            (["raisin"], "grapes"),
-            (["masala", "mirch", "turmeric", "coriander", "jeera", "pepper", "salt", "hing", "mustard"], "spices"),
+            (["honey", "jaggery", "gud", "sugar"], "honey"),
+            (["almonds", "almond", "cashews", "cashew", "kaju", "makhana"], "nuts"),
+            (["raisins", "raisin"], "grapes"),
+            (["masala", "mirch", "turmeric", "haldi", "coriander", "dhania", "jeera", "cumin", "pepper", "salt", "hing", "mustard"], "spices"),
         ], "rice")
 
     if category == "Snacks & Munchies":
         return match_rules([
-            (["popcorn", "makhana"], "popcorn"),
-            (["chocolate", "cadbury", "kitkat", "munch", "silk", "5 star", "perk", "kinder", "candy", "jelly", "gum", "soan papdi", "gulab jamun"], "chocolate"),
-            (["biscuit", "cookie", "oreo", "parle", "marie", "good day", "bourbon", "cake", "pie"], "cookies"),
+            (["popcorn", "makhana", "foxnuts"], "popcorn"),
+            (["kitkat", "dairy milk", "5 star", "perk", "kinder", "dark chocolate", "nestle munch"], "chocolate"),
+            (["kurkure", "chips", "crisps", "bhujia", "namkeen", "wafers", "wafer", "tortilla", "pringles", "doritos", "papad", "karare", "mad angles", "tedhe medhe", "mixture", "boondi", "khatta meetha", "punjabi tadka", "moong dal"], "chips"),
+            (["biscuits", "biscuit", "cookies", "cookie", "crackers", "oreo", "parle", "marie", "good day", "bourbon", "little hearts", "dark fantasy", "jim jam", "cake", "choco pie"], "cookies"),
+            (["chocolate", "cadbury", "candy", "jelly", "gum", "soan papdi", "gulab jamun"], "chocolate"),
         ], "chips")
 
     if category == "Cold Drinks & Juices":
         return match_rules([
-            (["water", "bisleri", "gatorade"], "water"),
-            (["coconut"], "coconut"),
-            (["coffee", "latte", "brew"], "coffee"),
+            (["milkshake", "shake", "yakult"], "milk"),
+            (["coconut water", "coconut"], "coconut"),
+            (["mineral water", "packaged water", "tonic water", "bisleri", "gatorade"], "water"),
+            (["coffee", "latte", "cold brew"], "coffee"),
             (["tea", "lipton"], "tea"),
             (["mango", "maaza", "slice", "frooti", "aamras"], "mango"),
-            (["cola", "thums up", "sprite", "limca", "fanta", "pepsi", "dew", "7up", "fizz", "soda", "tonic", "ginger ale", "red bull", "monster", "sting", "zeera"], "soda"),
-            (["milkshake", "shake", "yakult"], "milk"),
+            (["coca-cola", "cola", "thums up", "sprite", "limca", "fanta", "pepsi", "mountain dew", "7up", "nimbooz", "appy fizz", "club soda", "ginger ale", "red bull", "monster", "sting", "zeera"], "soda"),
         ], "juice")
 
     if category == "Instant & Frozen Food":
         return match_rules([
-            (["ice cream", "magnum", "cornetto", "kulfi", "baskin", "nic ", "tricone"], "icecream"),
-            (["fries", "smiles", "tikki", "patty", "triangle", "burger"], "fries"),
+            (["ice cream", "magnum", "cornetto", "kulfi", "baskin", "nic", "tricone", "kwality", "butterscotch"], "icecream"),
+            (["fries", "smiles", "tikki", "patty", "triangles", "burger", "potato bites"], "fries"),
             (["peas"], "peas"),
             (["corn"], "corn"),
-            (["momo", "dal makhani", "palak paneer", "rajma chawal", "chole", "dhokla", "gulab jamun", "upma", "cake", "pancake"], "momos_curry"),
+            (["momos", "momo", "ready-to-eat", "dal makhani", "palak paneer", "paneer butter masala", "rajma chawal", "chole", "dhokla", "gulab jamun", "upma", "cake mix", "pancake"], "momos_curry"),
         ], "noodles")
 
     if category == "Household Care":
         return match_rules([
-            (["detergent", "surf", "ariel", "tide", "rin", "comfort", "vanish", "ezee", "whitener"], "detergent"),
+            (["room freshener", "air freshener", "dishwash", "surface cleaner", "floor cleaner", "toilet cleaner", "bathroom cleaner", "glass"], "household"),
+            (["surf excel matic", "ariel matic", "liquid detergent", "comfort", "vanish", "ezee", "whitener", "robin liquid"], "detergent_liquid"),
+            (["washing powder", "easy wash", "quick wash", "tide", "surf excel", "ariel", "rin", "detergent"], "detergent_powder"),
         ], "household")
 
     if category == "Personal Care":
         return match_rules([
-            (["soap", "handwash", "wash", "shampoo"], "soap_wash"),
-            (["cream", "lotion", "moistur", "sunscreen", "cleanser", "oil", "deodorant", "perfume", "talc", "boroline", "boroplus"], "skincare"),
+            (["soap", "handwash", "face wash", "mouthwash", "shampoo"], "soap_wash"),
+            (["cream", "creme", "lotion", "moisturizer", "moisturizing", "sunscreen", "cleanser", "hair oil", "coconut oil", "ayurvedic oil", "deodorant", "perfume", "parfum", "talc", "boroline", "boroplus", "petroleum jelly", "prickly heat"], "skincare"),
         ], "personal_care")
 
     if category == "Baby Care":
@@ -921,12 +933,12 @@ def resolve_product_image(name, category):
 
     if category == "Pet Care":
         return match_rules([
-            (["cat", "whiskas", "me-o", "sheba", "kitten", "litter"], "pet_cat"),
+            (["cat", "whiskas", "me-o", "sheba", "kitten", "litter", "catnip"], "pet_cat"),
         ], "pet_dog")
 
     if category == "Pharmacy":
         return match_rules([
-            (["tablet", "tabs", "caps", "vitamin", "revital", "supradyn", "limcee", "neurobion", "shelcal", "becosules", "liv.52", "ashwagandha", "digene", "pellets", "hajmola", "pudin"], "pharmacy_pills"),
+            (["tablets", "tablet", "tabs", "capsules", "caps", "multivitamin", "vitamin", "revital", "supradyn", "limcee", "neurobion", "shelcal", "becosules", "liv.52", "ashwagandha", "digene", "pellets", "hajmola", "pudin"], "pharmacy_pills"),
         ], "pharmacy")
 
     return VERIFIED_PHOTOS["vegetables"]
