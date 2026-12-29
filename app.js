@@ -1135,11 +1135,13 @@
 
   function renderUserLabel() {
     const lbl = document.getElementById("userProfileLabel");
-    if (state.user && (state.user.email || state.user.name)) {
-      const displayName = getWelcomeName(state.user);
-      lbl.textContent = `Welcome, ${displayName.split(" ")[0]}`;
-    } else {
-      lbl.textContent = "Sign in";
+    if (lbl) {
+      if (state.user && (state.user.email || state.user.name)) {
+        const displayName = getWelcomeName(state.user);
+        lbl.textContent = `Welcome, ${displayName.split(" ")[0]}`;
+      } else {
+        lbl.textContent = "Sign in";
+      }
     }
     renderSidePanel();
   }
@@ -2539,11 +2541,14 @@
       document.getElementById("ordersModalBackdrop").hidden = true;
     });
 
-    document.getElementById("openOtpBtn").addEventListener("click", () => {
-      clearAuthStatusBanner();
-      renderAuthModalState();
-      document.getElementById("otpModalBackdrop").hidden = false;
-    });
+    const openOtpBtn = document.getElementById("openOtpBtn");
+    if (openOtpBtn) {
+      openOtpBtn.addEventListener("click", () => {
+        clearAuthStatusBanner();
+        renderAuthModalState();
+        document.getElementById("otpModalBackdrop").hidden = false;
+      });
+    }
 
     // Real OAuth 2.0 Redirect (Google / Microsoft / Yahoo) — no manual email/name popup!
     document.querySelectorAll("[data-social-provider]").forEach((btn) => {
