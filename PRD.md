@@ -61,13 +61,13 @@ Analysis of 8,523 grocery SKU–outlet records (`grocery_data_1.xlsx`, `grocery_
 - 3-tier basket-threshold Smart Fee (`₹99` / `₹199` / `₹399`) + upfront Rain/Peak Surge (`₹15`)
 - All 11 data-driven strategy pillars (P0, P1, P2)
 - Guest-first instant browsing & checkout + optional Indian Mobile (`+91`) OTP sign-in for Order History
-- Indian payment methods UI: UPI (Google Pay / PhonePe / Paytm), RuPay / Credit / Debit Card, Cash on Delivery
+- Dedicated **UPI Payment Page** at Checkout supporting **any UPI app** (Google Pay, PhonePe, Paytm, BHIM, Amazon Pay) via Razorpay Payment Link (`https://rzp.io/rzp/HiDVZ6Ln`), plus RuPay / Credit / Debit Card & Cash on Delivery
 - Responsive Desktop Webpage + Mobile App (PWA) with 100% light backgrounds, `Images/` Forest Green theme, Google Material 3 clarity, `coss.com/ui` craft, and Indian avatars/imagery
 - Contribution Margin & Store-Format AOV Simulator backed by the 8,523-row dataset
 
 ### Out of Scope for v1 (Deferred to v2)
 - **Grocery Pass / Loyalty Membership** (e.g., `₹99/month` Free Delivery exemption) — intentionally excluded from v1 to isolate pure basket-threshold elasticity first
-- Real payment gateway settlement (Razorpay / Cashfree) & real SMS OTP gateway (simulated cleanly in v1)
+- Automated server-side Razorpay webhook settlement & real SMS OTP gateway (v1 uses the live Razorpay Payment Link `https://rzp.io/rzp/HiDVZ6Ln` for UPI checkout + client-side receipt confirmation & simulated `+91` OTP)
 - Live GPS delivery partner map tracking & backend warehouse ERP sync
 
 ---
@@ -100,12 +100,17 @@ Analysis of 8,523 grocery SKU–outlet records (`grocery_data_1.xlsx`, `grocery_
 ### 5.6 Upfront Rain / Peak Surge Transparency (P1)
 - **FR-10:** Provide an interactive **Rain / Peak Surge (`₹15`)** toggle (simulating live weather/demand feeds). When active, the `₹15` surge appears upfront in the storefront preview, sticky bar, cart bill, and checkout with the explanation *"100% goes to your Grocery delivery partner."*
 
-### 5.7 Guest-First Checkout, Optional `+91` Mobile OTP & Digital Receipts (P2)
+### 5.7 Guest-First Checkout, UPI Razorpay Payment Page, Optional `+91` OTP & Digital Receipts (P0/P2)
 - **FR-11:** Customers can browse, add to cart, and complete checkout as a **Guest** with zero login walls.
-- **FR-12:** Offer an optional **Sign in with `+91` Mobile OTP** modal (simulated 4-digit OTP) to label and persist customer profile & Order History (`GRC-XXXXXX`), itemized INR digital receipts, delivery partner card (with Indian delivery partner avatar), and **Cumulative Lifetime INR Savings**.
+- **FR-12 (Dedicated UPI Razorpay Payment Page):** At the Checkout section, selecting **Pay via Any UPI App (GPay / PhonePe / Paytm / BHIM)** opens a clean, light-themed **UPI Payment Page** showing:
+  - Price-Lock Verified exact payable amount (`₹GrandTotal`, `₹0 diff`) and itemized Smart Fee summary.
+  - Supported UPI app pills (`Google Pay`, `PhonePe`, `Paytm`, `BHIM`, `Any UPI App`).
+  - Primary **"Pay `₹GrandTotal` securely via Razorpay UPI"** CTA linking directly to **`https://rzp.io/rzp/HiDVZ6Ln`** (`target="_blank" rel="noopener noreferrer"`).
+  - Post-payment **"I've Completed UPI Payment → View Receipt"** confirmation action to generate the itemized `GRC-XXXXXX` digital receipt and record lifetime savings.
+- **FR-13:** Offer an optional **Sign in with `+91` Mobile OTP** modal (simulated 4-digit OTP) to label and persist customer profile & Order History (`GRC-XXXXXX`), itemized INR digital receipts, delivery partner card (with Indian delivery partner avatar), and **Cumulative Lifetime INR Savings**.
 
 ### 5.8 Contribution Margin & Store-Format AOV Simulator (P2)
-- **FR-13:** Provide a dedicated **Margin Simulator** tab/modal backed by the 8,523-row dataset. Controls:
+- **FR-14:** Provide a dedicated **Margin Simulator** tab/modal backed by the 8,523-row dataset. Controls:
   - **Store Format:** `High-Density Hub (Supermarket Type3)` vs. `Neighborhood Micro-Store (Grocery Store)`
   - **City Tier:** `All` / `Tier 1` / `Tier 2` / `Tier 3`
   - **Sliders:** `Small Cart Cutoff (₹50–₹149)`, `Free Delivery Cutoff (₹149–₹299)`, `Expected Add-On Nudge Lift (0%–40%)`
