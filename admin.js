@@ -163,11 +163,11 @@
     el.innerHTML = `
       <div class="admin-table-wrap">
         <table class="admin-table">
-          <thead><tr><th>Name</th><th>Email ID (Passcode)</th><th>Indian Mobile</th><th>Signed Up</th></tr></thead>
+          <thead><tr><th>Name</th><th>Email ID (Passcode)</th><th>Login Provider</th><th>Indian Mobile</th><th>Signed Up</th></tr></thead>
           <tbody>
             ${state.users
               .map(
-                (u) => `<tr><td><strong>${esc(u.name)}</strong></td><td>${esc(u.email)}</td><td>${esc(u.mobile)}</td><td>${esc(u.createdAt || "—")}</td></tr>`
+                (u) => `<tr><td><strong>${esc(u.name)}</strong></td><td>${esc(u.email)}</td><td><span class="rule-badge badge-blue">${esc((u.provider || "email").toUpperCase())}</span></td><td>${esc(u.mobile || "—")}</td><td>${esc(u.createdAt || "—")}</td></tr>`
               )
               .join("")}
           </tbody>

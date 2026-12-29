@@ -171,4 +171,44 @@ class handler(BaseHTTPRequestHandler):
             self._send(200, {"ok": True, "storage": storage, "user": user_obj})
             return
 
+        # 4. Social Provider Login (Google / Microsoft / Yahoo)
+        if action == "social_login":
+            provider = str(body.get("provider") or "").strip().lower()
+            email = str(body.get("email") or "").strip().lower()[:100]
+            name = str(body.get("name") or "").strip()[:60]
+            if provider not in ("google", "microsoft", "yahoo"):
+                self._send(400, {"ok": False, "error": "Unsupported provider. Use Google, Microsoft, or Yahoo."})
+                return
+            if not email or "@" not in email:
+                self._send(400, {"ok": False, "error": f"Please enter a valid {provider.title()} email address."})
+                return
+
+            display_name = name or email.split("@")[0].replace(".", " ").replace("_", " ").title()
+            user_obj = {
+                "name": display_name,
+                "email": email,
+                "mobile": str(body.get("mobile") or ""),
+                "provider": provider,
+                "role": "user",
+                "createdAt": str(body.get("createdAt") or ""),
+            }
+            url, token = get_redis_config()
+            storage = "local-fallback"
+            if url and token:
+                try:
+                    existing_raw = redis_cmd(["HGET", "grocery:users", email])
+                    if existing_raw:
+                        existing = json.loads(existing_raw)
+                        existing["provider"] = provider
+                        if name:
+                            existing["name"] = name
+                        user_obj = existing
+                    redis_cmd(["HSET", "grocery:users", email, json.dumps(user_obj)])
+                    storage = "upstash-redis"
+                except Exception:
+                    pass
+
+            self._send(200, {"ok": True, "storage": storage, "user": user_obj})
+            return
+
         self._send(400, {"ok": False, "error": "Unsupported action"})

@@ -428,17 +428,20 @@
     const signupPane = document.getElementById("authSignupPane");
     const loginPane = document.getElementById("authLoginPane");
     const tabs = document.getElementById("authModeTabs");
+    const socialSection = document.getElementById("socialAuthSection");
 
     if (state.user && state.user.email) {
+      socialSection.style.display = "none";
       tabs.style.display = "none";
       signupPane.style.display = "none";
       loginPane.style.display = "none";
       signedPane.style.display = "flex";
+      const providerLabel = state.user.provider ? `via ${state.user.provider.toUpperCase()}` : "Email Passcode";
       signedPane.innerHTML = `
         <div class="savings-banner">
           <div>
             <strong>Signed in as ${escapeHtml(state.user.name)}</strong>
-            <p>${escapeHtml(state.user.email)} · ${escapeHtml(state.user.mobile || "")}</p>
+            <p>${escapeHtml(state.user.email)} · ${escapeHtml(providerLabel)}</p>
           </div>
           <span class="savings-amount-badge">VERIFIED</span>
         </div>
@@ -452,6 +455,7 @@
         showToast("Signed out — guest checkout remains available.");
       });
     } else {
+      socialSection.style.display = "block";
       tabs.style.display = "flex";
       signedPane.style.display = "none";
       const activeTab = document.querySelector("#authModeTabs .seg-btn.active")?.dataset.authTab || "signup";
@@ -1412,8 +1416,74 @@
     });
 
     document.getElementById("openOtpBtn").addEventListener("click", () => {
+      document.getElementById("socialProviderForm").hidden = true;
       renderAuthModalState();
       document.getElementById("otpModalBackdrop").hidden = false;
+    });
+
+    // Social Login (Google / Microsoft / Yahoo)
+    const providerMeta = {
+      google: { title: "Continue with Google", label: "Your Google Account Email *", placeholder: "e.g. aarav@gmail.com" },
+      microsoft: { title: "Continue with Microsoft", label: "Your Microsoft Account Email *", placeholder: "e.g. aarav@outlook.com" },
+      yahoo: { title: "Continue with Yahoo", label: "Your Yahoo Account Email *", placeholder: "e.g. aarav@yahoo.co.in" },
+    };
+    let activeSocialProvider = "google";
+
+    document.querySelectorAll("[data-social-provider]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeSocialProvider = btn.dataset.socialProvider;
+        const meta = providerMeta[activeSocialProvider];
+        document.getElementById("socialProviderTitle").textContent = meta.title;
+        document.getElementById("socialEmailLabel").textContent = meta.label;
+        document.getElementById("socialEmailInput").placeholder = meta.placeholder;
+        document.getElementById("socialProviderForm").hidden = false;
+        document.getElementById("socialEmailInput").focus();
+      });
+    });
+
+    document.getElementById("cancelSocialBtn").addEventListener("click", () => {
+      document.getElementById("socialProviderForm").hidden = true;
+    });
+
+    document.getElementById("socialSubmitBtn").addEventListener("click", async () => {
+      const email = document.getElementById("socialEmailInput").value.trim().toLowerCase();
+      const name = document.getElementById("socialNameInput").value.trim();
+      if (!email.includes("@")) {
+        showToast(`Please enter a valid ${activeSocialProvider.toUpperCase()} email address.`);
+        return;
+      }
+      let userObj = {
+        name: name || email.split("@")[0].replace(".", " ").replace("_", " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+        email,
+        mobile: "",
+        provider: activeSocialProvider,
+        role: "user",
+      };
+      try {
+        const res = await fetch("/api/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "social_login",
+            provider: activeSocialProvider,
+            email,
+            name,
+            createdAt: new Date().toLocaleString("en-IN"),
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.user) userObj = data.user;
+        }
+      } catch {
+        // local fallback
+      }
+      state.user = userObj;
+      saveJSON(STORAGE_USER_KEY, state.user);
+      document.getElementById("socialProviderForm").hidden = true;
+      document.getElementById("otpModalBackdrop").hidden = true;
+      renderUserLabel();
+      showToast(`Signed in with ${activeSocialProvider.toUpperCase()} as ${userObj.name}!`);
     });
     document.getElementById("authModeTabs").addEventListener("click", (e) => {
       const btn = e.target.closest(".seg-btn");
