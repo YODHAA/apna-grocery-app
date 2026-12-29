@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#3D7F5D" />
+  <title>Grocery Admin Console — Operations, Orders &amp; Pricing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .admin-gate {
+      min-height: calc(100vh - 80px);
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: var(--background-subtle);
+    }
+    .admin-login-card {
+      width: min(440px, 100%);
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .admin-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .admin-table-wrap {
+      overflow-x: auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-xs);
+    }
+    .admin-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .admin-table th,
+    .admin-table td {
+      text-align: left;
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .admin-table th {
+      background: var(--background-subtle);
+      font-weight: 700;
+      color: var(--muted-foreground);
+      font-size: 12px;
+    }
+    .admin-table tr:last-child td { border-bottom: none; }
+    .admin-kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-mark">🛡️</span>
+        <span class="brand-text">
+          <strong>Grocery Admin</strong>
+          <small>Operations · Smart Fee Console</small>
+        </span>
+      </a>
+      <div class="header-actions">
+        <a href="index.html" class="btn-outline-pill" style="text-decoration:none; padding:8px 14px;">← User Storefront</a>
+        <button type="button" class="btn-outline-sm" id="adminRefreshBtn" hidden>↻ Refresh Live DB</button>
+        <button type="button" class="btn-outline-sm" id="adminLogoutBtn" hidden>Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Admin Passcode Login Gate -->
+  <main id="adminLoginGate" class="admin-gate">
+    <div class="coss-card admin-login-card">
+      <div>
+        <span class="sf-pill">RESTRICTED ADMIN PORTAL</span>
+        <h1 style="font-size:24px; font-weight:800; margin-top:10px;">Grocery Admin Sign In</h1>
+        <p style="font-size:13px; color:var(--muted-foreground); margin-top:4px;">
+          Enter your Admin Passcode to access live Upstash Redis orders, registered users, ratings, 569-SKU lowest-price audit, and Margin Simulator.
+        </p>
+      </div>
+      <label class="sim-field">
+        <span>Admin Passcode</span>
+        <input type="password" id="adminPasscodeInput" class="coss-input" placeholder="Enter Admin Passcode" autocomplete="off" />
+      </label>
+      <div id="adminLoginError" style="font-size:12.5px; color:var(--destructive); font-weight:700;" hidden></div>
+      <button type="button" class="btn-primary" id="adminLoginBtn" style="width:100%;">Unlock Admin Console</button>
+    </div>
+  </main>
+
+  <!-- Authenticated Admin Dashboard -->
+  <main id="adminDashboard" class="section-band-light" style="min-height:calc(100vh - 70px);" hidden>
+    <div class="container">
+      <div class="admin-kpi-row" id="adminKpiRow"></div>
+
+      <div class="admin-tabs" id="adminTabs">
+        <button type="button" class="coss-chip active" data-atab="orders">📦 Live Orders</button>
+        <button type="button" class="coss-chip" data-atab="users">👥 Registered Users</button>
+        <button type="button" class="coss-chip" data-atab="ratings">★ Customer Ratings</button>
+        <button type="button" class="coss-chip" data-atab="catalog">🏷️ 569-SKU Price Audit</button>
+        <button type="button" class="coss-chip" data-atab="simulator">📊 Margin Simulator</button>
+      </div>
+
+      <!-- Tab: Orders -->
+      <section id="tab-orders"></section>
+
+      <!-- Tab: Users -->
+      <section id="tab-users" hidden></section>
+
+      <!-- Tab: Ratings -->
+      <section id="tab-ratings" hidden></section>
+
+      <!-- Tab: Catalog Audit -->
+      <section id="tab-catalog" hidden>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+          <input type="search" id="adminCatalogSearch" class="coss-input" style="max-width:340px;" placeholder="Search 569 SKUs by name, brand, competitor..." />
+          <select id="adminCatalogCategory" class="coss-select"></select>
+        </div>
+        <div id="adminCatalogTable"></div>
+      </section>
+
+      <!-- Tab: Contribution Margin Simulator -->
+      <section id="tab-simulator" hidden>
+        <div class="sim-grid">
+          <div class="coss-card sim-controls-card">
+            <h3>Smart Fee &amp; Store-Format Parameters</h3>
+            <div class="sim-field">
+              <label>Store Format (10.9× Velocity Gap)</label>
+              <div class="segmented-group" id="admStoreFormatGroup">
+                <button type="button" class="seg-btn active" data-format="High-Density Hub">High-Density Hub (₹28)</button>
+                <button type="button" class="seg-btn" data-format="Neighborhood Micro-Store">Micro-Store (₹38)</button>
+              </div>
+            </div>
+            <div class="sim-field">
+              <label>Indian City Tier</label>
+              <div class="segmented-group" id="admCityTierGroup">
+                <button type="button" class="seg-btn active" data-tier="All">All India</button>
+                <button type="button" class="seg-btn" data-tier="Tier 1">Tier 1</button>
+                <button type="button" class="seg-btn" data-tier="Tier 2">Tier 2</button>
+                <button type="button" class="seg-btn" data-tier="Tier 3">Tier 3</button>
+              </div>
+            </div>
+            <div class="sim-field">
+              <div class="sim-label-row"><label>Small Cart Cutoff</label><strong id="admSmallVal">₹99</strong></div>
+              <input type="range" id="admSmallRange" min="59" max="149" step="10" value="99" class="coss-range" />
+            </div>
+            <div class="sim-field">
+              <div class="sim-label-row"><label>FREE Delivery Cutoff</label><strong id="admFreeVal">₹199</strong></div>
+              <input type="range" id="admFreeRange" min="149" max="299" step="10" value="199" class="coss-range" />
+            </div>
+            <div class="sim-field">
+              <div class="sim-label-row"><label>Smart Add-On Upgrade Lift</label><strong id="admLiftVal">22%</strong></div>
+              <input type="range" id="admLiftRange" min="0" max="45" step="1" value="22" class="coss-range" />
+            </div>
+          </div>
+          <div class="kpi-grid" id="admSimKpis"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="catalog-data.js"></script>
+  <script src="pricing-engine.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

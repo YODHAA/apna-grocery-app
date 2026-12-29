@@ -1,0 +1,174 @@
+"""
+Vercel Python Serverless Function — User & Admin Authentication API
+Backed by Upstash Redis REST API (KV_REST_API_URL + KV_REST_API_TOKEN).
+- Normal User Signup: name, email, mobile (+91); passcode = user's email ID
+- Normal User Login: email + passcode (matches email ID) or mobile + email passcode
+- Admin Login: passcode = ADMIN5050 (configurable via ADMIN_PASSCODE env var, default ADMIN5050)
+- GET /api/auth?role=admin&passcode=ADMIN5050 -> returns registered users list for Admin Dashboard
+"""
+
+from http.server import BaseHTTPRequestHandler
+import json
+import os
+import urllib.parse
+import urllib.request
+
+ADMIN_PASSCODE = os.environ.get("ADMIN_PASSCODE", "ADMIN5050")
+
+
+def get_redis_config():
+    url = os.environ.get("UPSTASH_REDIS_REST_URL") or os.environ.get("KV_REST_API_URL")
+    token = os.environ.get("UPSTASH_REDIS_REST_TOKEN") or os.environ.get("KV_REST_API_TOKEN")
+    return url, token
+
+
+def redis_cmd(args):
+    url, token = get_redis_config()
+    if not url or not token:
+        return None
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(args).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+        return payload.get("result")
+
+
+class handler(BaseHTTPRequestHandler):
+    def _send(self, status, body):
+        data = json.dumps(body).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_OPTIONS(self):
+        self._send(204, {})
+
+    def do_GET(self):
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        role = (qs.get("role") or [""])[0]
+        passcode = (qs.get("passcode") or [""])[0]
+
+        if role != "admin" or passcode != ADMIN_PASSCODE:
+            self._send(401, {"ok": False, "error": "Unauthorized admin request"})
+            return
+
+        url, token = get_redis_config()
+        if not url or not token:
+            self._send(200, {"ok": True, "storage": "local-fallback", "users": []})
+            return
+
+        try:
+            raw_map = redis_cmd(["HVALS", "grocery:users"]) or []
+            users = []
+            for entry in raw_map:
+                try:
+                    users.append(json.loads(entry))
+                except Exception:
+                    continue
+            self._send(200, {"ok": True, "storage": "upstash-redis", "users": users})
+        except Exception as exc:
+            self._send(200, {"ok": True, "storage": "local-fallback", "users": [], "warning": str(exc)})
+
+    def do_POST(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
+            body = json.loads(raw)
+        except Exception:
+            self._send(400, {"ok": False, "error": "Invalid JSON body"})
+            return
+
+        action = (body.get("action") or "").strip().lower()
+
+        # 1. Admin Login (Passcode: ADMIN5050)
+        if action == "admin_login":
+            passcode = str(body.get("passcode") or "").strip()
+            if passcode == ADMIN_PASSCODE:
+                self._send(200, {"ok": True, "role": "admin", "message": "Admin authenticated"})
+            else:
+                self._send(401, {"ok": False, "error": "Invalid Admin Passcode"})
+            return
+
+        # 2. Normal User Signup (Name + Email ID + Mobile; Passcode = Email ID)
+        if action == "signup":
+            name = str(body.get("name") or "").strip()[:60]
+            email = str(body.get("email") or "").strip().lower()[:100]
+            mobile = str(body.get("mobile") or "").strip()[:15]
+            if not name or "@" not in email or len(mobile) < 10:
+                self._send(400, {"ok": False, "error": "Please enter valid Name, Email ID, and 10-digit Indian Mobile Number."})
+                return
+
+            user_obj = {
+                "name": name,
+                "email": email,
+                "mobile": mobile,
+                "passcodeHint": email,
+                "role": "user",
+                "address": body.get("address") or None,
+                "createdAt": str(body.get("createdAt") or ""),
+            }
+            url, token = get_redis_config()
+            storage = "local-fallback"
+            if url and token:
+                try:
+                    redis_cmd(["HSET", "grocery:users", email, json.dumps(user_obj)])
+                    storage = "upstash-redis"
+                except Exception:
+                    pass
+            self._send(201, {"ok": True, "storage": storage, "user": user_obj})
+            return
+
+        # 3. Normal User Login (Passcode = User's Email ID)
+        if action == "login":
+            email = str(body.get("email") or "").strip().lower()
+            passcode = str(body.get("passcode") or "").strip().lower()
+            if not email or "@" not in email:
+                self._send(400, {"ok": False, "error": "Enter your registered Email ID."})
+                return
+            if passcode != email:
+                self._send(401, {"ok": False, "error": "Invalid passcode. For users, your passcode is your registered Email ID."})
+                return
+
+            url, token = get_redis_config()
+            user_obj = None
+            storage = "local-fallback"
+            if url and token:
+                try:
+                    raw_u = redis_cmd(["HGET", "grocery:users", email])
+                    if raw_u:
+                        user_obj = json.loads(raw_u)
+                        storage = "upstash-redis"
+                except Exception:
+                    pass
+
+            if not user_obj:
+                # Allow instant frictionless login if email matches passcode, creating profile seamlessly
+                user_obj = {
+                    "name": email.split("@")[0].replace(".", " ").title(),
+                    "email": email,
+                    "mobile": str(body.get("mobile") or ""),
+                    "role": "user",
+                }
+                if url and token:
+                    try:
+                        redis_cmd(["HSET", "grocery:users", email, json.dumps(user_obj)])
+                        storage = "upstash-redis"
+                    except Exception:
+                        pass
+
+            self._send(200, {"ok": True, "storage": storage, "user": user_obj})
+            return
+
+        self._send(400, {"ok": False, "error": "Unsupported action"})

@@ -30,16 +30,20 @@
       </a>
 
       <div class="location-picker">
-        <span class="location-eta">⚡ Delivery in <strong id="headerEta">8 mins</strong></span>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+          <span class="location-eta">⚡ <strong id="headerEta">8 mins</strong></span>
+          <button type="button" class="btn-map-trigger" id="openMapModalBtn" title="Select or edit address on Google Maps">📍 Map / Edit</button>
+        </div>
         <select id="darkstoreSelect" class="location-select" aria-label="Select Indian Darkstore"></select>
+        <span class="saved-addr-line" id="headerSavedAddress" hidden></span>
       </div>
 
       <nav class="desktop-nav" aria-label="Primary Navigation">
         <button type="button" class="nav-link active" data-view="shop">Home</button>
         <button type="button" class="nav-link" data-scroll="categoriesSection">Categories</button>
         <button type="button" class="nav-link" id="openFeeRulesNavBtn">Smart Fee</button>
-        <button type="button" class="nav-link" data-view="simulator">Margin Simulator</button>
         <button type="button" class="nav-link" id="openOrdersNavBtn">Orders <span class="count-chip" id="ordersCountBadge">0</span></button>
+        <a href="admin.html" class="nav-link" style="text-decoration:none;">Admin Portal ↗</a>
       </nav>
 
       <div class="header-actions">
@@ -240,6 +244,9 @@
         </div>
 
         <div class="product-grid" id="productGrid" aria-live="polite"></div>
+        <div class="load-more-wrap" id="loadMoreWrap" hidden>
+          <button type="button" class="btn-outline-green" id="loadMoreBtn">Load More Products</button>
+        </div>
       </div>
     </section>
 
@@ -503,30 +510,119 @@
     </div>
   </div>
 
-  <!-- Optional Indian Mobile (+91) OTP Login Modal -->
+  <!-- Google Maps Location & Address Picker Modal (100% Light) -->
+  <div class="modal-backdrop" id="mapModalBackdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mapModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="mapModalTitle">Select Delivery Address on Google Maps</h3>
+          <p class="modal-sub">Pin your Indian address, area, or pincode — editable anytime</p>
+        </div>
+        <button type="button" class="icon-close" id="closeMapModalBtn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="map-search-row">
+          <input type="text" id="mapSearchInput" class="coss-input" placeholder="Search area, society, landmark or pincode (e.g. Indiranagar 560038)..." />
+          <button type="button" class="btn-primary" id="mapSearchBtn" style="white-space:nowrap;">Find on Map</button>
+        </div>
+        <div class="map-quick-row">
+          <button type="button" class="coss-chip" id="useGpsBtn">📡 Use Current GPS</button>
+          <button type="button" class="coss-chip" data-map-preset="Indiranagar, Bengaluru, Karnataka 560038">Bengaluru · 560038</button>
+          <button type="button" class="coss-chip" data-map-preset="Navrangpura, Ahmedabad, Gujarat 380009">Ahmedabad · 380009</button>
+          <button type="button" class="coss-chip" data-map-preset="Bandra West, Mumbai, Maharashtra 400050">Mumbai · 400050</button>
+          <button type="button" class="coss-chip" data-map-preset="Gachibowli, Hyderabad, Telangana 500032">Hyderabad · 500032</button>
+        </div>
+        <div class="map-embed-wrap">
+          <iframe
+            id="googleMapFrame"
+            title="Google Maps Delivery Location Picker"
+            loading="lazy"
+            referrerpolicy="no-referrer-when-downgrade"
+            src="https://maps.google.com/maps?q=Bengaluru%2C%20Karnataka%20560046&t=&z=14&ie=UTF8&iwloc=&output=embed"
+          ></iframe>
+        </div>
+        <div class="addr-form-grid">
+          <label class="sim-field">
+            <span>Flat / House No. &amp; Building</span>
+            <input type="text" id="addrFlatInput" class="coss-input" placeholder="e.g. Flat 402, Green Park Residency" />
+          </label>
+          <label class="sim-field">
+            <span>Street / Area / Landmark</span>
+            <input type="text" id="addrAreaInput" class="coss-input" placeholder="e.g. 100 Feet Road, Indiranagar" />
+          </label>
+          <label class="sim-field">
+            <span>City</span>
+            <input type="text" id="addrCityInput" class="coss-input" placeholder="e.g. Bengaluru" />
+          </label>
+          <label class="sim-field">
+            <span>Indian Pincode (6 digits)</span>
+            <input type="text" id="addrPinInput" class="coss-input" maxlength="6" placeholder="560038" />
+          </label>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+          <div class="segmented-group" id="addrLabelGroup" style="max-width:260px;">
+            <button type="button" class="seg-btn active" data-alabel="Home">🏠 Home</button>
+            <button type="button" class="seg-btn" data-alabel="Work">💼 Work</button>
+            <button type="button" class="seg-btn" data-alabel="Other">📍 Other</button>
+          </div>
+          <button type="button" class="btn-primary" id="saveAddressBtn">Save Delivery Address</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Normal User Signup & Login Modal (Passcode = User's Email ID) -->
   <div class="modal-backdrop" id="otpModalBackdrop" hidden>
     <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="otpModalTitle">
       <div class="modal-header">
         <div>
-          <h3 id="otpModalTitle">Sign in with Indian Mobile</h3>
-          <p class="modal-sub">Optional — guest checkout is always available</p>
+          <h3 id="otpModalTitle">Grocery User Account</h3>
+          <p class="modal-sub">Your Email ID is your Passcode · Guest checkout also supported</p>
         </div>
         <button type="button" class="icon-close" id="closeOtpModalBtn" aria-label="Close">✕</button>
       </div>
       <div class="modal-body" id="otpModalBody">
-        <div class="otp-form">
+        <div class="segmented-group" id="authModeTabs">
+          <button type="button" class="seg-btn active" data-auth-tab="signup">Sign Up (New User)</button>
+          <button type="button" class="seg-btn" data-auth-tab="login">Sign In (Email Passcode)</button>
+        </div>
+
+        <div id="authSignupPane" class="otp-form" style="display:flex; flex-direction:column; gap:12px;">
           <label class="sim-field">
-            <span>Your Name</span>
-            <input type="text" id="otpNameInput" class="coss-input" placeholder="e.g. Aarav Sharma" />
+            <span>Full Name *</span>
+            <input type="text" id="signupNameInput" class="coss-input" placeholder="e.g. Aarav Sharma" />
           </label>
           <label class="sim-field">
-            <span>Indian Mobile Number</span>
+            <span>Email ID (Acts as your Login Passcode) *</span>
+            <input type="email" id="signupEmailInput" class="coss-input" placeholder="e.g. aarav@gmail.com" />
+          </label>
+          <label class="sim-field">
+            <span>Indian Mobile Number *</span>
             <div class="phone-input-wrap">
               <span class="phone-prefix">🇮🇳 +91</span>
-              <input type="tel" id="otpPhoneInput" class="coss-input" maxlength="10" placeholder="9876543210" />
+              <input type="tel" id="signupPhoneInput" class="coss-input" maxlength="10" placeholder="9876543210" />
             </div>
           </label>
-          <button type="button" class="btn-primary" style="width:100%;" id="otpVerifyBtn">Continue with Instant OTP (Demo)</button>
+          <button type="button" class="btn-primary" style="width:100%;" id="userSignupBtn">Create Account &amp; Sign In</button>
+        </div>
+
+        <div id="authLoginPane" class="otp-form" style="display:none; flex-direction:column; gap:12px;">
+          <label class="sim-field">
+            <span>Registered Email ID *</span>
+            <input type="email" id="loginEmailInput" class="coss-input" placeholder="e.g. aarav@gmail.com" />
+          </label>
+          <label class="sim-field">
+            <span>Passcode (Enter your Email ID) *</span>
+            <input type="text" id="loginPasscodeInput" class="coss-input" placeholder="Enter your Email ID as passcode" />
+          </label>
+          <button type="button" class="btn-primary" style="width:100%;" id="userLoginBtn">Sign In to Grocery</button>
+        </div>
+
+        <div id="authSignedInPane" style="display:none; flex-direction:column; gap:10px;"></div>
+
+        <div style="border-top:1px solid var(--border); padding-top:10px; display:flex; justify-content:space-between; align-items:center; font-size:12px;">
+          <span style="color:var(--muted-foreground);">Looking for store operations?</span>
+          <a href="admin.html" style="color:var(--primary); font-weight:700;">Open Separate Admin Portal →</a>
         </div>
       </div>
     </div>

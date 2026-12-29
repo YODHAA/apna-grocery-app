@@ -15,6 +15,7 @@
   const STORAGE_ORDERS_KEY = "grocery_smart_fee_orders_v2";
   const STORAGE_USER_KEY = "grocery_user_profile_v1";
   const STORAGE_RATINGS_KEY = "grocery_customer_ratings_v1";
+  const STORAGE_ADDR_KEY = "grocery_saved_address_v1";
 
   const state = {
     activeView: "shop", // "shop" | "simulator"
@@ -24,7 +25,10 @@
     inStockOnly: false,
     oosDemoOnly: false,
     sortBy: "featured",
+    visibleLimit: 24,
     selectedStoreId: DARKSTORES[0] ? DARKSTORES[0].id : "hub_1",
+    savedAddress: loadJSON(STORAGE_ADDR_KEY, null),
+    addrLabel: "Home",
     rainSurgeActive: false,
     previewOpen: false,
     paymentMethod: "UPI", // "UPI" | "CARD" | "COD"
@@ -372,10 +376,88 @@
     updateStoreLabels();
   }
 
+  function getDeliveryAddressText() {
+    if (state.savedAddress && state.savedAddress.fullText) {
+      return `${state.savedAddress.label || "Home"}: ${state.savedAddress.fullText}`;
+    }
+    return getSelectedStore().address;
+  }
+
   function updateStoreLabels() {
     const store = getSelectedStore();
     document.getElementById("headerEta").textContent = `${store.etaMinutes} mins`;
-    document.getElementById("drawerStoreEta").textContent = `Delivery in ${store.etaMinutes} mins · ${store.name}`;
+    const savedEl = document.getElementById("headerSavedAddress");
+    if (state.savedAddress && state.savedAddress.fullText) {
+      savedEl.hidden = false;
+      savedEl.textContent = `📍 ${state.savedAddress.label}: ${state.savedAddress.fullText}`;
+      document.getElementById("drawerStoreEta").textContent = `${store.etaMinutes} mins · ${state.savedAddress.label} (${state.savedAddress.pincode || store.pincode})`;
+    } else {
+      savedEl.hidden = true;
+      document.getElementById("drawerStoreEta").textContent = `Delivery in ${store.etaMinutes} mins · ${store.name}`;
+    }
+  }
+
+  function updateGoogleMapQuery(query) {
+    const frame = document.getElementById("googleMapFrame");
+    if (!frame || !query) return;
+    frame.src = `https://maps.google.com/maps?q=${encodeURIComponent(query)}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
+  }
+
+  function openMapModal() {
+    if (state.savedAddress) {
+      document.getElementById("addrFlatInput").value = state.savedAddress.flat || "";
+      document.getElementById("addrAreaInput").value = state.savedAddress.area || "";
+      document.getElementById("addrCityInput").value = state.savedAddress.city || "";
+      document.getElementById("addrPinInput").value = state.savedAddress.pincode || "";
+      state.addrLabel = state.savedAddress.label || "Home";
+      updateGoogleMapQuery(state.savedAddress.fullText);
+    } else {
+      const store = getSelectedStore();
+      document.getElementById("addrCityInput").value = store.city;
+      document.getElementById("addrPinInput").value = store.pincode;
+      updateGoogleMapQuery(store.address);
+    }
+    document.querySelectorAll("#addrLabelGroup .seg-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.alabel === state.addrLabel);
+    });
+    document.getElementById("mapModalBackdrop").hidden = false;
+  }
+
+  function renderAuthModalState() {
+    const signedPane = document.getElementById("authSignedInPane");
+    const signupPane = document.getElementById("authSignupPane");
+    const loginPane = document.getElementById("authLoginPane");
+    const tabs = document.getElementById("authModeTabs");
+
+    if (state.user && state.user.email) {
+      tabs.style.display = "none";
+      signupPane.style.display = "none";
+      loginPane.style.display = "none";
+      signedPane.style.display = "flex";
+      signedPane.innerHTML = `
+        <div class="savings-banner">
+          <div>
+            <strong>Signed in as ${escapeHtml(state.user.name)}</strong>
+            <p>${escapeHtml(state.user.email)} · ${escapeHtml(state.user.mobile || "")}</p>
+          </div>
+          <span class="savings-amount-badge">VERIFIED</span>
+        </div>
+        <button type="button" class="btn-outline-green" id="userLogoutBtn" style="width:100%;">Sign Out</button>
+      `;
+      document.getElementById("userLogoutBtn").addEventListener("click", () => {
+        state.user = null;
+        saveJSON(STORAGE_USER_KEY, null);
+        renderUserLabel();
+        renderAuthModalState();
+        showToast("Signed out — guest checkout remains available.");
+      });
+    } else {
+      tabs.style.display = "flex";
+      signedPane.style.display = "none";
+      const activeTab = document.querySelector("#authModeTabs .seg-btn.active")?.dataset.authTab || "signup";
+      signupPane.style.display = activeTab === "signup" ? "flex" : "none";
+      loginPane.style.display = activeTab === "login" ? "flex" : "none";
+    }
   }
 
   function renderUserLabel() {
@@ -515,12 +597,22 @@
   function renderProducts() {
     const grid = document.getElementById("productGrid");
     const list = getFilteredProducts();
+    const visibleList = list.slice(0, state.visibleLimit);
+    const loadMoreWrap = document.getElementById("loadMoreWrap");
+    const loadMoreBtn = document.getElementById("loadMoreBtn");
 
     document.getElementById("activeCategoryTitle").innerHTML =
       state.activeCategory === "All"
         ? `Featured <span class="text-green">Products</span>`
         : `${escapeHtml(state.activeCategory)} <span class="text-green">Essentials</span>`;
-    document.getElementById("visibleCountPill").textContent = `${list.length} items · Lowest Price Guaranteed (₹1–₹10 lower)`;
+    document.getElementById("visibleCountPill").textContent = `Showing ${visibleList.length} of ${list.length} items · Lowest Price Guaranteed (₹1–₹10 lower)`;
+
+    if (list.length > visibleList.length) {
+      loadMoreWrap.hidden = false;
+      loadMoreBtn.textContent = `Load More Products (${list.length - visibleList.length} more)`;
+    } else {
+      loadMoreWrap.hidden = true;
+    }
 
     if (list.length === 0) {
       grid.innerHTML = `
@@ -533,7 +625,7 @@
       return;
     }
 
-    grid.innerHTML = list
+    grid.innerHTML = visibleList
       .map((p) => {
         const qty = state.cart[p.id] || 0;
         const discountPct = p.mrp > p.price ? Math.round(((p.mrp - p.price) / p.mrp) * 100) : 0;
@@ -866,10 +958,11 @@
 
       <div class="delivery-partner-card">
         <img src="assets/delivery-partner-indian.jpg" alt="Rajesh K., Grocery Delivery Partner" />
-        <div>
+        <div style="flex:1;">
           <strong style="font-size:13.5px;">Rajesh K. · Your Grocery Partner</strong>
-          <div style="font-size:12px; color:var(--muted-foreground);">⚡ ${store.etaMinutes} mins from ${escapeHtml(store.name)} (${escapeHtml(store.pincode)})</div>
+          <div style="font-size:12px; color:var(--muted-foreground);">⚡ ${store.etaMinutes} mins · ${escapeHtml(getDeliveryAddressText())}</div>
         </div>
+        <button type="button" class="btn-outline-sm" id="checkoutEditAddrBtn">📍 Edit</button>
       </div>
 
       ${buildBillDetailsHtml(finalPayload, "Final Checkout")}
@@ -907,6 +1000,8 @@
       orderId: "GRC-" + Math.floor(100000 + Math.random() * 900000),
       placedAt: new Date().toLocaleString("en-IN"),
       customerName: state.user && state.user.name ? state.user.name : "Guest Shopper",
+      customerEmail: state.user && state.user.email ? state.user.email : "",
+      deliveryAddress: getDeliveryAddressText(),
       storeName: store.name,
       city: store.city,
       etaMinutes: store.etaMinutes,
@@ -1106,8 +1201,74 @@
       const btn = e.target.closest(".cat-arch");
       if (!btn) return;
       state.activeCategory = btn.dataset.cat;
+      state.visibleLimit = 24;
       renderCategories();
       renderProducts();
+    });
+
+    document.getElementById("loadMoreBtn").addEventListener("click", () => {
+      state.visibleLimit += 26;
+      renderProducts();
+    });
+
+    // Google Maps Address Picker events
+    document.getElementById("openMapModalBtn").addEventListener("click", openMapModal);
+    document.getElementById("closeMapModalBtn").addEventListener("click", () => {
+      document.getElementById("mapModalBackdrop").hidden = true;
+    });
+    document.getElementById("mapSearchBtn").addEventListener("click", () => {
+      const q = document.getElementById("mapSearchInput").value.trim();
+      if (!q) return;
+      updateGoogleMapQuery(q);
+      document.getElementById("addrAreaInput").value = q;
+      const pinMatch = q.match(/\b\d{6}\b/);
+      if (pinMatch) document.getElementById("addrPinInput").value = pinMatch[0];
+    });
+    document.querySelectorAll("[data-map-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const val = btn.dataset.mapPreset;
+        document.getElementById("mapSearchInput").value = val;
+        updateGoogleMapQuery(val);
+        const parts = val.split(",").map((s) => s.trim());
+        document.getElementById("addrAreaInput").value = parts[0] || "";
+        document.getElementById("addrCityInput").value = parts[1] || "";
+        const pinMatch = val.match(/\b\d{6}\b/);
+        if (pinMatch) document.getElementById("addrPinInput").value = pinMatch[0];
+      });
+    });
+    document.getElementById("useGpsBtn").addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        showToast("GPS not supported in this browser — type your Indian pincode above.");
+        return;
+      }
+      showToast("Locating your GPS position...");
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const coords = `${pos.coords.latitude.toFixed(5)},${pos.coords.longitude.toFixed(5)}`;
+          updateGoogleMapQuery(coords);
+          document.getElementById("addrAreaInput").value = `GPS Pin (${coords})`;
+          showToast("Pinned your current location on Google Maps!");
+        },
+        () => showToast("Location permission denied — select a preset or search your pincode.")
+      );
+    });
+    document.getElementById("addrLabelGroup").addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-btn");
+      if (!btn) return;
+      state.addrLabel = btn.dataset.alabel;
+      document.querySelectorAll("#addrLabelGroup .seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    });
+    document.getElementById("saveAddressBtn").addEventListener("click", () => {
+      const flat = document.getElementById("addrFlatInput").value.trim();
+      const area = document.getElementById("addrAreaInput").value.trim();
+      const city = document.getElementById("addrCityInput").value.trim() || getSelectedStore().city;
+      const pincode = document.getElementById("addrPinInput").value.trim() || getSelectedStore().pincode;
+      const fullText = [flat, area, city, pincode].filter(Boolean).join(", ");
+      state.savedAddress = { flat, area, city, pincode, label: state.addrLabel, fullText };
+      saveJSON(STORAGE_ADDR_KEY, state.savedAddress);
+      updateStoreLabels();
+      document.getElementById("mapModalBackdrop").hidden = true;
+      showToast(`📍 Saved ${state.addrLabel} address!`);
     });
 
     document.getElementById("under100FilterBtn").addEventListener("click", (e) => {
@@ -1218,6 +1379,10 @@
       document.getElementById("checkoutModalBackdrop").hidden = true;
     });
     document.getElementById("checkoutModalBody").addEventListener("click", (e) => {
+      if (e.target.closest("#checkoutEditAddrBtn")) {
+        openMapModal();
+        return;
+      }
       const payBtn = e.target.closest(".pay-option");
       if (payBtn) {
         state.paymentMethod = payBtn.dataset.pay;
@@ -1247,7 +1412,76 @@
     });
 
     document.getElementById("openOtpBtn").addEventListener("click", () => {
+      renderAuthModalState();
       document.getElementById("otpModalBackdrop").hidden = false;
+    });
+    document.getElementById("authModeTabs").addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-btn");
+      if (!btn) return;
+      document.querySelectorAll("#authModeTabs .seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      renderAuthModalState();
+    });
+    document.getElementById("userSignupBtn").addEventListener("click", async () => {
+      const name = document.getElementById("signupNameInput").value.trim();
+      const email = document.getElementById("signupEmailInput").value.trim().toLowerCase();
+      const mobile = document.getElementById("signupPhoneInput").value.trim();
+      if (!name || !email.includes("@") || mobile.length < 10) {
+        showToast("Enter valid Name, Email ID, and 10-digit Indian Mobile.");
+        return;
+      }
+      const payload = {
+        action: "signup",
+        name,
+        email,
+        mobile: "+91 " + mobile,
+        address: state.savedAddress,
+        createdAt: new Date().toLocaleString("en-IN"),
+      };
+      try {
+        await fetch("/api/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+      } catch {
+        // local fallback
+      }
+      state.user = { name, email, mobile: "+91 " + mobile, role: "user" };
+      saveJSON(STORAGE_USER_KEY, state.user);
+      document.getElementById("otpModalBackdrop").hidden = true;
+      renderUserLabel();
+      showToast(`Welcome ${name}! Your Email ID (${email}) is your login passcode.`);
+    });
+    document.getElementById("userLoginBtn").addEventListener("click", async () => {
+      const email = document.getElementById("loginEmailInput").value.trim().toLowerCase();
+      const passcode = document.getElementById("loginPasscodeInput").value.trim().toLowerCase();
+      if (!email.includes("@")) {
+        showToast("Please enter a valid Email ID.");
+        return;
+      }
+      if (passcode !== email) {
+        showToast("Invalid passcode — for users, your passcode is your Email ID.");
+        return;
+      }
+      let userObj = { name: email.split("@")[0].replace(".", " ").toUpperCase(), email, mobile: "", role: "user" };
+      try {
+        const res = await fetch("/api/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "login", email, passcode }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.user) userObj = data.user;
+        }
+      } catch {
+        // local fallback
+      }
+      state.user = userObj;
+      saveJSON(STORAGE_USER_KEY, state.user);
+      document.getElementById("otpModalBackdrop").hidden = true;
+      renderUserLabel();
+      showToast(`Signed in as ${userObj.name}!`);
     });
     document.getElementById("openRateModalBtn").addEventListener("click", openRateModal);
     document.getElementById("closeRateModalBtn").addEventListener("click", () => {
@@ -1301,15 +1535,6 @@
     document.getElementById("closeOtpModalBtn").addEventListener("click", () => {
       document.getElementById("otpModalBackdrop").hidden = true;
     });
-    document.getElementById("otpVerifyBtn").addEventListener("click", () => {
-      const name = (document.getElementById("otpNameInput").value || "Aarav").trim();
-      const phone = (document.getElementById("otpPhoneInput").value || "9876543210").trim();
-      state.user = { name, phone: "+91 " + phone };
-      saveJSON(STORAGE_USER_KEY, state.user);
-      document.getElementById("otpModalBackdrop").hidden = true;
-      renderUserLabel();
-      showToast(`Welcome ${name}! Signed in with +91 OTP.`);
-    });
 
     // Simulator controls
     document.getElementById("simStoreFormatGroup").addEventListener("click", (e) => {
@@ -1340,7 +1565,7 @@
     });
 
     // Close modals on backdrop / Escape
-    ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop"].forEach((id) => {
+    ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop", "mapModalBackdrop"].forEach((id) => {
       document.getElementById(id).addEventListener("click", (e) => {
         if (e.target.id === id) e.currentTarget.hidden = true;
       });
@@ -1348,7 +1573,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         closeCartDrawer();
-        ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop"].forEach(
+        ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop", "mapModalBackdrop"].forEach(
           (id) => (document.getElementById(id).hidden = true)
         );
       }
