@@ -1033,26 +1033,10 @@
       card.innerHTML = `
         <div>
           <strong style="display:block; font-size:15px; color:var(--foreground);">Welcome to Apna Grocery</strong>
-          <span style="font-size:12px; color:var(--muted-foreground);">Sign in for 10-min checkout, order history &amp; feedback</span>
+          <span style="font-size:12px; color:var(--muted-foreground);">Sign in with Google or Email for orders &amp; feedback</span>
         </div>
-        <button type="button" class="social-auth-btn" id="sidePanelGoogleBtn" style="background:#fff;">
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"/>
-            <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.2 0-5.8-2.1-6.8-5H1.2v3.1C3.2 21.3 7.3 24 12 24z"/>
-            <path fill="#FBBC05" d="M5.2 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.2C.4 8.3 0 10.1 0 12s.4 3.7 1.2 5.3l4-3.1z"/>
-            <path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.2 2.7 1.2 6.7l4 3.1c1-2.9 3.6-5 6.8-5z"/>
-          </svg>
-          <span>Continue with Google</span>
-        </button>
-        <button type="button" class="btn-outline-green" id="sidePanelAuthBtn" style="width:100%; background:#fff; font-size:12.5px; padding:7px 12px;">Sign Up / Email Sign In</button>
+        <button type="button" class="btn-primary" id="sidePanelAuthBtn" style="width:100%; font-size:13px; padding:9px 14px;">Sign In / Sign Up →</button>
       `;
-      const gBtn = document.getElementById("sidePanelGoogleBtn");
-      if (gBtn) {
-        gBtn.addEventListener("click", () => {
-          showToast("Redirecting to GOOGLE Sign-In...");
-          window.location.href = "/api/oauth_start?provider=google";
-        });
-      }
       const aBtn = document.getElementById("sidePanelAuthBtn");
       if (aBtn) {
         aBtn.addEventListener("click", () => {
@@ -2415,9 +2399,14 @@
       if (el) el.addEventListener("click", () => { closeSidePanel(); fn(); });
     };
     bindSide("sidePanelMapBtn", openMapModal);
-    bindSide("sideOrdersBtn", openOrdersModal);
+    bindSide("sideOrdersBtn", () => {
+      renderOrdersModal();
+      document.getElementById("ordersModalBackdrop").hidden = false;
+    });
     bindSide("sideAlertsBtn", openPriceAlertsModal);
-    bindSide("sideSmartFeeBtn", () => (document.getElementById("feeRulesModalBackdrop").hidden = false));
+    bindSide("sideSmartFeeBtn", () => {
+      document.getElementById("feeRulesModalBackdrop").hidden = false;
+    });
     bindSide("sideFeedbackBtn", openRateModal);
     bindSide("sideInstallBtn", triggerPwaInstall);
     bindSide("sideSimulatorBtn", () => switchView("simulator"));
