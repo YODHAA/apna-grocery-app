@@ -14,6 +14,7 @@
   const STORAGE_CART_KEY = "grocery_smart_fee_cart_v2";
   const STORAGE_ORDERS_KEY = "grocery_smart_fee_orders_v2";
   const STORAGE_USER_KEY = "grocery_user_profile_v1";
+  const STORAGE_RATINGS_KEY = "grocery_customer_ratings_v1";
 
   const state = {
     activeView: "shop", // "shop" | "simulator"
@@ -30,6 +31,9 @@
     cart: loadJSON(STORAGE_CART_KEY, {}),
     orders: loadJSON(STORAGE_ORDERS_KEY, []),
     user: loadJSON(STORAGE_USER_KEY, null),
+    ratings: loadJSON(STORAGE_RATINGS_KEY, []),
+    liveRatingSummary: { totalRatings: 0, averageRating: null, recentReviews: [] },
+    draftRating: { stars: 0, tag: "", comment: "" },
     storageMode: "local-fallback",
     sim: {
       storeFormat: "High-Density Hub",
@@ -166,6 +170,142 @@
     } catch {
       // Saved in localStorage already
     }
+  }
+
+  /* ---------------- OPTIONAL RATINGS: FETCH & SUBMIT (Upstash Redis + Local Fallback) ---------------- */
+  function computeLocalRatingSummary(list) {
+    if (!list || list.length === 0) return { totalRatings: 0, averageRating: null, recentReviews: [] };
+    const valid = list.filter((r) => r && r.stars >= 1 && r.stars <= 5);
+    if (valid.length === 0) return { totalRatings: 0, averageRating: null, recentReviews: [] };
+    const avg = +(valid.reduce((s, r) => s + Number(r.stars), 0) / valid.length).toFixed(1);
+    return { totalRatings: valid.length, averageRating: avg, recentReviews: valid.slice(0, 10) };
+  }
+
+  function renderHeroLiveRating() {
+    const ratingEl = document.getElementById("heroLiveRating");
+    const subEl = document.getElementById("heroRatingSub");
+    if (!ratingEl || !subEl) return;
+
+    const sum =
+      state.liveRatingSummary.totalRatings > 0
+        ? state.liveRatingSummary
+        : computeLocalRatingSummary(state.ratings);
+
+    if (sum.totalRatings > 0 && sum.averageRating) {
+      ratingEl.textContent = `★ ${sum.averageRating} Live Rating`;
+      subEl.textContent = `${sum.totalRatings} verified customer ${sum.totalRatings === 1 ? "rating" : "ratings"} · 50k+ Indian Families`;
+    } else {
+      ratingEl.textContent = `★ 4.9+ Rating`;
+      subEl.textContent = `Trusted by 50k+ Indian Families`;
+    }
+  }
+
+  async function syncRatingsFromBackend() {
+    try {
+      const res = await fetch("/api/ratings", { method: "GET" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.totalRatings > 0) {
+        state.liveRatingSummary = {
+          totalRatings: data.totalRatings,
+          averageRating: data.averageRating,
+          recentReviews: data.recentReviews || [],
+        };
+      }
+      renderHeroLiveRating();
+    } catch {
+      renderHeroLiveRating();
+    }
+  }
+
+  async function submitOptionalRating(stars, tag, comment, orderId) {
+    if (!stars || stars < 1 || stars > 5) {
+      showToast("Pick 1 to 5 stars to submit, or skip anytime!");
+      return false;
+    }
+    const record = {
+      stars: Number(stars),
+      tag: tag || "",
+      comment: (comment || "").trim(),
+      orderId: orderId || "",
+      customerName: state.user && state.user.name ? state.user.name : "Indian Shopper",
+      createdAt: new Date().toLocaleString("en-IN"),
+    };
+    state.ratings.unshift(record);
+    saveJSON(STORAGE_RATINGS_KEY, state.ratings);
+    state.liveRatingSummary = computeLocalRatingSummary(
+      [record, ...(state.liveRatingSummary.recentReviews || [])]
+    );
+    renderHeroLiveRating();
+
+    try {
+      await fetch("/api/ratings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(record),
+      });
+      await syncRatingsFromBackend();
+    } catch {
+      // Already saved locally
+    }
+    showToast(`🙏 Thank you for rating Grocery ${stars}★!`);
+    return true;
+  }
+
+  function buildRatingWidgetHtml(contextId, orderId) {
+    const tags = ["Transparent Smart Fees", "Lowest Prices", "Fast UPI Checkout", "Fresh Produce"];
+    return `
+      <div class="rating-card" data-rating-widget="${escapeHtml(contextId)}" data-order-id="${escapeHtml(orderId || "")}">
+        <div style="text-align:center;">
+          <strong style="font-size:13.5px;">Enjoying Grocery? Rate us <span class="optional-pill">Optional</span></strong>
+          <p style="font-size:11.5px; color:var(--muted-foreground); margin-top:2px;">Not mandatory — but a quick tap helps us serve Indian shoppers better!</p>
+        </div>
+        <div class="star-row">
+          ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star-btn" data-star="${n}" aria-label="Rate ${n} stars">★</button>`).join("")}
+        </div>
+        <div class="rating-tags-row">
+          ${tags.map((t) => `<button type="button" class="rating-tag-btn" data-rtag="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join("")}
+        </div>
+        <input type="text" class="coss-input rating-comment-input" maxlength="200" placeholder="Optional note (e.g. Loved ₹0 hidden fees & ₹10 savings!)" />
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn-primary rating-submit-btn" style="flex:1;">Submit Rating</button>
+          <button type="button" class="btn-outline-sm rating-skip-btn">Skip</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function openRateModal() {
+    const sum =
+      state.liveRatingSummary.totalRatings > 0
+        ? state.liveRatingSummary
+        : computeLocalRatingSummary(state.ratings);
+    const reviewsHtml =
+      sum.recentReviews && sum.recentReviews.length > 0
+        ? `
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <strong style="font-size:13px;">Recent Verified Ratings (${sum.totalRatings} · Avg ★ ${sum.averageRating})</strong>
+            ${sum.recentReviews
+              .slice(0, 5)
+              .map(
+                (r) => `
+              <div class="review-feed-item">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong>${escapeHtml(r.customerName || "Indian Shopper")}</strong>
+                  <span style="color:var(--accent-gold); font-weight:800;">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span>
+                </div>
+                ${r.tag ? `<span class="rule-badge badge-green" style="margin-top:4px;">${escapeHtml(r.tag)}</span>` : ""}
+                ${r.comment ? `<p style="margin-top:4px; color:var(--muted-foreground);">${escapeHtml(r.comment)}</p>` : ""}
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        `
+        : `<p style="font-size:12.5px; color:var(--muted-foreground); text-align:center;">Be the first to share an optional rating for Grocery!</p>`;
+
+    document.getElementById("rateModalBody").innerHTML = buildRatingWidgetHtml("modal", "") + reviewsHtml;
+    document.getElementById("rateModalBackdrop").hidden = false;
   }
 
   /* ---------------- CART QUANTITY MUTATION ---------------- */
@@ -807,6 +947,7 @@
           : ""
       }
       ${buildBillDetailsHtml(order.breakdown, "Digital INR Receipt")}
+      ${buildRatingWidgetHtml("receipt", order.orderId)}
       <button type="button" class="btn-primary" style="width:100%;" id="doneReceiptBtn">Continue Shopping on Grocery</button>
     `;
 
@@ -1108,6 +1249,55 @@
     document.getElementById("openOtpBtn").addEventListener("click", () => {
       document.getElementById("otpModalBackdrop").hidden = false;
     });
+    document.getElementById("openRateModalBtn").addEventListener("click", openRateModal);
+    document.getElementById("closeRateModalBtn").addEventListener("click", () => {
+      document.getElementById("rateModalBackdrop").hidden = true;
+    });
+
+    // Delegated optional rating interactions (works in both Receipt & Rate Modal)
+    document.body.addEventListener("click", async (e) => {
+      const widget = e.target.closest("[data-rating-widget]");
+      if (!widget) return;
+
+      const starBtn = e.target.closest(".star-btn");
+      if (starBtn) {
+        const val = Number(starBtn.dataset.star);
+        widget.dataset.selectedStars = String(val);
+        widget.querySelectorAll(".star-btn").forEach((b) => {
+          b.classList.toggle("active", Number(b.dataset.star) <= val);
+        });
+        return;
+      }
+
+      const tagBtn = e.target.closest(".rating-tag-btn");
+      if (tagBtn) {
+        const active = tagBtn.classList.toggle("active");
+        widget.querySelectorAll(".rating-tag-btn").forEach((b) => {
+          if (b !== tagBtn) b.classList.remove("active");
+        });
+        widget.dataset.selectedTag = active ? tagBtn.dataset.rtag : "";
+        return;
+      }
+
+      if (e.target.closest(".rating-skip-btn")) {
+        if (widget.dataset.ratingWidget === "modal") {
+          document.getElementById("rateModalBackdrop").hidden = true;
+        } else {
+          widget.remove();
+        }
+        return;
+      }
+
+      if (e.target.closest(".rating-submit-btn")) {
+        const stars = Number(widget.dataset.selectedStars || 0);
+        const tag = widget.dataset.selectedTag || "";
+        const comment = (widget.querySelector(".rating-comment-input")?.value || "").trim();
+        const ok = await submitOptionalRating(stars, tag, comment, widget.dataset.orderId || "");
+        if (ok) {
+          widget.innerHTML = `<div style="text-align:center; padding:8px; color:var(--primary); font-weight:800;">✓ Thank you for your ${stars}★ rating!</div>`;
+        }
+      }
+    });
     document.getElementById("closeOtpModalBtn").addEventListener("click", () => {
       document.getElementById("otpModalBackdrop").hidden = true;
     });
@@ -1150,7 +1340,7 @@
     });
 
     // Close modals on backdrop / Escape
-    ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop"].forEach((id) => {
+    ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop"].forEach((id) => {
       document.getElementById(id).addEventListener("click", (e) => {
         if (e.target.id === id) e.currentTarget.hidden = true;
       });
@@ -1158,7 +1348,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         closeCartDrawer();
-        ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop"].forEach(
+        ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop"].forEach(
           (id) => (document.getElementById(id).hidden = true)
         );
       }
@@ -1171,4 +1361,5 @@
   renderAll();
   startCountdown();
   syncOrdersFromBackend();
+  syncRatingsFromBackend();
 })();

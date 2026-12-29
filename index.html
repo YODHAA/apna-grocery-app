@@ -117,8 +117,11 @@
               <span class="avatar-plus">+</span>
             </div>
             <div>
-              <div class="trust-rating">★ 4.9+ Rating</div>
-              <div class="trust-sub">Trusted by 50k+ Indian Families</div>
+              <div class="trust-rating" id="heroLiveRating">★ 4.9+ Rating</div>
+              <div class="trust-sub">
+                <span id="heroRatingSub">Trusted by 50k+ Indian Families</span> ·
+                <button type="button" class="btn-inline-rate" id="openRateModalBtn">Rate us (Optional)</button>
+              </div>
             </div>
           </div>
         </div>
@@ -526,6 +529,20 @@
           <button type="button" class="btn-primary" style="width:100%;" id="otpVerifyBtn">Continue with Instant OTP (Demo)</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Optional Rate Grocery & Live Reviews Modal (100% Light, Non-Mandatory) -->
+  <div class="modal-backdrop" id="rateModalBackdrop" hidden>
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="rateModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="rateModalTitle">Rate Grocery <span class="optional-pill">Optional</span></h3>
+          <p class="modal-sub" id="rateModalSub">Your feedback helps improve Smart Fee &amp; lowest-price deals</p>
+        </div>
+        <button type="button" class="icon-close" id="closeRateModalBtn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="rateModalBody"></div>
     </div>
   </div>
 
