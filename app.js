@@ -865,9 +865,19 @@
     `;
   }
 
+  function clearCart() {
+    if (Object.keys(state.cart).length === 0) return;
+    state.cart = {};
+    saveJSON(STORAGE_CART_KEY, state.cart);
+    renderAll();
+    showToast("Cart cleared! All items removed.");
+  }
+
   function renderCartDrawer(breakdown) {
     const body = document.getElementById("cartDrawerBody");
     const footer = document.getElementById("cartDrawerFooter");
+    const clearBtn = document.getElementById("clearCartBtn");
+    if (clearBtn) clearBtn.hidden = Boolean(breakdown.isEmpty);
 
     if (breakdown.isEmpty) {
       footer.hidden = true;
@@ -1796,6 +1806,8 @@
     document.getElementById("stickyOpenCartBtn").addEventListener("click", openCartDrawer);
     document.getElementById("mobileCartBtn").addEventListener("click", openCartDrawer);
     document.getElementById("closeCartBtn").addEventListener("click", closeCartDrawer);
+    const clearCartBtn = document.getElementById("clearCartBtn");
+    if (clearCartBtn) clearCartBtn.addEventListener("click", clearCart);
     document.getElementById("cartOverlay").addEventListener("click", closeCartDrawer);
 
     // Checkout Modal

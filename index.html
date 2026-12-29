@@ -423,7 +423,10 @@
         <h3>My Apna Grocery Cart</h3>
         <p class="drawer-sub" id="drawerStoreEta">Delivery in 8 mins</p>
       </div>
-      <button type="button" class="icon-close" id="closeCartBtn" aria-label="Close cart">✕</button>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <button type="button" class="btn-clear-cart" id="clearCartBtn" hidden>🗑️ Clear Cart</button>
+        <button type="button" class="icon-close" id="closeCartBtn" aria-label="Close cart">✕</button>
+      </div>
     </div>
     <div class="drawer-body" id="cartDrawerBody"></div>
     <div class="drawer-footer" id="cartDrawerFooter" hidden>
