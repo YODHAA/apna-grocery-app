@@ -857,7 +857,7 @@
                     : `<span style="font-size:10.5px; color:var(--muted-foreground);">★ ${a.rating} · ${escapeHtml(a.weight)}</span>`;
                   return `
                     <div class="addon-item ${a.isArbitrage ? "is-arbitrage" : ""}">
-                      <div class="addon-top"><span>${a.emoji || "🛒"}</span><span class="addon-name">${escapeHtml(a.name)}</span></div>
+                      <div class="addon-top"><img src="${escapeHtml(a.image)}" alt="${escapeHtml(a.name)}" class="addon-thumb" loading="lazy" /><span class="addon-name">${escapeHtml(a.name)}</span></div>
                       ${tag}
                       <div class="addon-bottom">
                         <strong style="font-size:12.5px;">${SmartFee.formatINR(a.price)}</strong>
