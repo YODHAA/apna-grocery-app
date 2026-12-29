@@ -1,0 +1,59 @@
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+*.env
+
+# API keys, certificates & credentials
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.crt
+*.cer
+*.keystore
+*secret*
+*secrets*
+*credential*
+*credentials*
+*service-account*.json
+*service_account*.json
+*firebase-adminsdk*.json
+*gcloud*.json
+id_rsa*
+id_ed25519*
+.netrc
+.npmrc
+
+# Confidential & PII data exports
+*pii*
+*PII*
+*confidential*
+*Confidential*
+*private_data*
+*customer_data*
+*users_export*
+*.sql
+*.sqlite
+*.sqlite3
+*.db
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Dependencies, virtualenvs & build caches
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+dist/
+build/
+.next/
+*.log

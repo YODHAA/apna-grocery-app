@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blinkit — Everything delivered in minutes | Smart Fee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Navigation Header -->
+  <header class="header">
+    <div class="header-inner">
+      <a href="#" class="brand" id="brandHome" aria-label="Blinkit Home">
+        <span class="brand-blink">blink</span><span class="brand-it">it</span>
+      </a>
+
+      <div class="location-picker" id="locationPicker">
+        <div class="location-eta">Delivery in <strong id="headerEta">8 minutes</strong></div>
+        <select id="darkstoreSelect" class="location-select" aria-label="Select Blinkit Darkstore"></select>
+      </div>
+
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="m21 21-4.35-4.35"></path>
+        </svg>
+        <input
+          type="search"
+          id="searchInput"
+          class="search-input"
+          placeholder='Search "milk", "coffee", "banana", "maggi"...'
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="header-actions">
+        <button type="button" class="btn-ghost" id="openFeeRulesBtn" title="See transparent Smart Fee breakdown">
+          <span class="dot-live"></span> Smart Fee
+        </button>
+        <button type="button" class="btn-ghost" id="openOrdersBtn">
+          Orders <span class="badge-count" id="ordersCountBadge">0</span>
+        </button>
+        <button type="button" class="cart-cta-btn" id="openCartBtn" aria-label="Open Blinkit Cart">
+          <svg class="cart-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="9" cy="21" r="1"></circle>
+            <circle cx="20" cy="21" r="1"></circle>
+            <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+          </svg>
+          <div class="cart-cta-text" id="headerCartSummary">
+            <span class="cart-cta-title">My Cart</span>
+          </div>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Live Blinkit Smart Fee Transparency Bar (Visible BEFORE Checkout) -->
+  <section class="smart-fee-strip" aria-label="Blinkit Smart Fee Live Tracker">
+    <div class="container">
+      <div class="smart-fee-card" id="smartFeeStripCard">
+        <div class="smart-fee-top">
+          <div class="smart-fee-headline">
+            <span class="sf-pill">BLINKIT SMART FEE</span>
+            <p class="sf-status-text" id="sfStatusText">
+              Know every fee upfront — orders ₹99+ waive Small Cart Fee, ₹199+ unlock FREE Delivery.
+            </p>
+          </div>
+          <div class="smart-fee-controls">
+            <label class="surge-toggle" title="Simulate Rain / Peak Hour surge to see upfront fee transparency">
+              <input type="checkbox" id="rainSurgeToggle" />
+              <span class="surge-slider"></span>
+              <span class="surge-label">Rain Surge (₹15)</span>
+            </label>
+            <button type="button" class="btn-link-sm" id="togglePreviewDetailsBtn" aria-expanded="false">
+              Fee breakdown ▾
+            </button>
+          </div>
+        </div>
+
+        <!-- Dynamic Progress Track with Minimum Basket Milestones -->
+        <div class="sf-progress-wrap">
+          <div class="sf-progress-track">
+            <div class="sf-progress-fill" id="sfProgressFill" style="width: 0%"></div>
+          </div>
+          <div class="sf-milestones" id="sfMilestones">
+            <!-- Rendered dynamically by app.js -->
+          </div>
+        </div>
+
+        <!-- Expandable Pre-Checkout Live Fee Preview -->
+        <div class="sf-preview-drawer" id="sfPreviewDrawer" hidden>
+          <div class="sf-preview-grid" id="sfPreviewGrid"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Storefront -->
+  <main class="main container">
+    <!-- Category Rail (Powered by data-set/grocery_icon.xlsx) -->
+    <section class="category-section" aria-label="Shop by Category">
+      <div class="section-head">
+        <h2>Shop by category</h2>
+        <span class="section-sub" id="catalogCountLabel">51 essentials ready in 10 mins</span>
+      </div>
+      <div class="category-rail" id="categoryRail"></div>
+    </section>
+
+    <!-- Quick Filter & Sort Bar -->
+    <section class="toolbar">
+      <div class="toolbar-left">
+        <h2 id="activeCategoryTitle">All Products</h2>
+        <span class="pill-subtle" id="visibleCountPill">51 items</span>
+      </div>
+      <div class="toolbar-right">
+        <button type="button" class="filter-chip" id="under100FilterBtn">Under ₹100 (Quick Add-ons)</button>
+        <button type="button" class="filter-chip" id="datasetOnlyBtn">Blinkit Coffee &amp; Tea</button>
+        <select id="sortSelect" class="sort-select" aria-label="Sort products">
+          <option value="featured">Sort: Featured</option>
+          <option value="price_asc">Price: Low to High</option>
+          <option value="price_desc">Price: High to Low</option>
+          <option value="discount_desc">Highest Discount</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Product Grid -->
+    <section class="product-grid" id="productGrid" aria-live="polite"></section>
+  </main>
+
+  <!-- Sticky Bottom Live Smart Fee & Cart Bar -->
+  <div class="sticky-cart-bar" id="stickyCartBar" hidden>
+    <div class="sticky-cart-inner">
+      <div class="sticky-left">
+        <div class="sticky-totals">
+          <span class="sticky-items" id="stickyItemsCount">0 items</span>
+          <span class="sticky-sep">•</span>
+          <span class="sticky-breakdown" id="stickyCostBreakdown">Items ₹0 + Fees ₹0</span>
+          <span class="sticky-sep">=</span>
+          <strong class="sticky-grand" id="stickyGrandTotal">₹0</strong>
+          <span class="sticky-saved-pill" id="stickySavedPill" hidden></span>
+        </div>
+        <div class="sticky-nudge" id="stickyNudge"></div>
+      </div>
+      <button type="button" class="btn-primary-green" id="stickyOpenCartBtn">
+        View Cart &amp; Checkout →
+      </button>
+    </div>
+  </div>
+
+  <!-- Cart Slide-Over Drawer -->
+  <div class="overlay" id="cartOverlay" hidden></div>
+  <aside class="cart-drawer" id="cartDrawer" aria-label="Blinkit Cart" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <h3>My Blinkit Cart</h3>
+        <p class="drawer-sub" id="drawerStoreEta">Delivery in 8 minutes</p>
+      </div>
+      <button type="button" class="icon-close" id="closeCartBtn" aria-label="Close cart">✕</button>
+    </div>
+
+    <div class="drawer-body" id="cartDrawerBody">
+      <!-- Dynamic Cart Content -->
+    </div>
+
+    <div class="drawer-footer" id="cartDrawerFooter" hidden>
+      <div class="footer-price-lock">
+        <span class="lock-icon">🔒</span>
+        <span>Zero hidden charges — <strong id="footerExactTotal">₹0</strong> is your exact final total.</span>
+      </div>
+      <button type="button" class="btn-checkout-full" id="proceedCheckoutBtn">
+        <div class="checkout-btn-left">
+          <strong id="checkoutBtnTotal">₹0</strong>
+          <span>TOTAL (INCL. ALL FEES)</span>
+        </div>
+        <span class="checkout-btn-right">Proceed to Checkout →</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Checkout & Order Confirmation Modal -->
+  <div class="modal-backdrop" id="checkoutModalBackdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="checkoutModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="checkoutModalTitle">Blinkit Checkout</h3>
+          <p class="modal-sub" id="checkoutModalSub">Review your complete cost before placing order</p>
+        </div>
+        <button type="button" class="icon-close" id="closeCheckoutModalBtn" aria-label="Close checkout">✕</button>
+      </div>
+      <div class="modal-body" id="checkoutModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Smart Fee Policy Modal -->
+  <div class="modal-backdrop" id="feeRulesModalBackdrop" hidden>
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="feeRulesTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="feeRulesTitle">How Blinkit Smart Fee Works</h3>
+          <p class="modal-sub">100% transparent pricing before you reach checkout</p>
+        </div>
+        <button type="button" class="icon-close" id="closeFeeRulesBtn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="rules-list">
+          <div class="rule-item">
+            <div class="rule-badge badge-amber">₹20 → FREE at ₹99</div>
+            <h4>Small Cart Fee</h4>
+            <p>Orders under ₹99 include a ₹20 Small Cart Fee to sustain 10-minute darkstore picking. Reach <strong>₹99</strong> and it drops to ₹0 automatically.</p>
+          </div>
+          <div class="rule-item">
+            <div class="rule-badge badge-green">₹25 → FREE at ₹199</div>
+            <h4>Delivery Fee</h4>
+            <p>Standard doorstep delivery is ₹25. Reach a basket of <strong>₹199+</strong> to unlock <strong>FREE Delivery</strong> and save ₹25 instantly.</p>
+          </div>
+          <div class="rule-item">
+            <div class="rule-badge badge-emerald">₹5 → FREE at ₹399</div>
+            <h4>Handling Charge</h4>
+            <p>₹5 covers hygienic packaging &amp; cold-chain handling. Reach <strong>₹399+</strong> to waive handling too — saving <strong>₹50 total</strong> in fees!</p>
+          </div>
+          <div class="rule-item">
+            <div class="rule-badge badge-blue">Price Lock Guarantee</div>
+            <h4>Zero Checkout Surprises</h4>
+            <p>Every fee is calculated in real time while you shop. The exact total displayed in your cart is cryptographically verified to match your final payment.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Past Orders Modal -->
+  <div class="modal-backdrop" id="ordersModalBackdrop" hidden>
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="ordersModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="ordersModalTitle">Your Blinkit Orders</h3>
+          <p class="modal-sub">Verified receipts with Smart Fee savings</p>
+        </div>
+        <button type="button" class="icon-close" id="closeOrdersModalBtn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="ordersModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="brand-footer">
+        <span class="brand-blink">blink</span><span class="brand-it">it</span>
+        <span class="footer-tag">Smart Fee — Transparent 10-Minute Delivery</span>
+      </div>
+      <p class="footer-note">Powered by Blinkit darkstore catalog &amp; real-time Smart Fee engine. No hidden checkout fees.</p>
+    </div>
+  </footer>
+
+  <script src="catalog-data.js"></script>
+  <script src="pricing-engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
