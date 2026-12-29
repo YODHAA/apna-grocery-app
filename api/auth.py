@@ -130,10 +130,10 @@ class handler(BaseHTTPRequestHandler):
             self._send(201, {"ok": True, "storage": storage, "user": user_obj})
             return
 
-        # 3. Normal User Login (Passcode = User's Email ID)
+        # 3. Normal User Login (Single-field Email ID Passcode)
         if action == "login":
             email = str(body.get("email") or "").strip().lower()
-            passcode = str(body.get("passcode") or "").strip().lower()
+            passcode = str(body.get("passcode") or email).strip().lower()
             if not email or "@" not in email:
                 self._send(400, {"ok": False, "error": "Enter your registered Email ID."})
                 return

@@ -1454,13 +1454,8 @@
     });
     document.getElementById("userLoginBtn").addEventListener("click", async () => {
       const email = document.getElementById("loginEmailInput").value.trim().toLowerCase();
-      const passcode = document.getElementById("loginPasscodeInput").value.trim().toLowerCase();
       if (!email.includes("@")) {
-        showToast("Please enter a valid Email ID.");
-        return;
-      }
-      if (passcode !== email) {
-        showToast("Invalid passcode — for users, your passcode is your Email ID.");
+        showToast("Please enter a valid Registered Email ID.");
         return;
       }
       let userObj = { name: email.split("@")[0].replace(".", " ").toUpperCase(), email, mobile: "", role: "user" };
@@ -1468,7 +1463,7 @@
         const res = await fetch("/api/auth", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "login", email, passcode }),
+          body: JSON.stringify({ action: "login", email, passcode: email }),
         });
         if (res.ok) {
           const data = await res.json();
