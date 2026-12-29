@@ -16,6 +16,51 @@
   const STORAGE_RATINGS_KEY = "grocery_customer_ratings_v1";
   const STORAGE_ADDR_KEY = "grocery_saved_address_v1";
   const STORAGE_PRICE_HISTORY_KEY = "apna_price_history_v1";
+  const STORAGE_SESSION_ID_KEY = "apna_guest_session_v1";
+
+  function getOrCreateSessionId() {
+    let sid = localStorage.getItem(STORAGE_SESSION_ID_KEY);
+    if (!sid) {
+      sid = "sess_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+      localStorage.setItem(STORAGE_SESSION_ID_KEY, sid);
+    }
+    return sid;
+  }
+
+  let activitySyncTimer = null;
+  function syncUserActivityToAdmin(statusOverride, immediate) {
+    const run = () => {
+      try {
+        const bd = getBreakdown();
+        const store = getSelectedStore();
+        const status = statusOverride || (bd.isEmpty ? "idle" : "pending_cart");
+        fetch("/api/user_activity", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId: getOrCreateSessionId(),
+            email: state.user && state.user.email ? state.user.email : "",
+            name: state.user && state.user.name ? state.user.name : "Guest Shopper",
+            mobile: state.user && state.user.mobile ? state.user.mobile : "",
+            provider: state.user && state.user.provider ? state.user.provider : state.user && state.user.email ? "email" : "guest",
+            city: store ? store.city : "Bengaluru",
+            status,
+            pendingCartUnits: bd.totalUnits || 0,
+            pendingItemTotal: bd.itemTotal || 0,
+            pendingCartValue: bd.grandTotal || 0,
+          }),
+        }).catch(() => {});
+      } catch {
+        // silent telemetry
+      }
+    };
+    if (activitySyncTimer) clearTimeout(activitySyncTimer);
+    if (immediate) {
+      run();
+    } else {
+      activitySyncTimer = setTimeout(run, 750);
+    }
+  }
 
   const state = {
     activeView: "shop", // "shop" | "simulator"
@@ -698,6 +743,7 @@
     if (next === 0) delete state.cart[productId];
     else state.cart[productId] = next;
     saveJSON(STORAGE_CART_KEY, state.cart);
+    syncUserActivityToAdmin(null, false);
 
     const nextBreakdown = getBreakdown();
     for (const b of nextBreakdown.unlockedBenefits) {
@@ -1188,6 +1234,7 @@
     state.cart = {};
     saveJSON(STORAGE_CART_KEY, state.cart);
     renderAll();
+    syncUserActivityToAdmin("idle", true);
     showToast("Cart cleared! All items removed.");
   }
 
@@ -1734,6 +1781,7 @@
     `;
 
     document.getElementById("checkoutModalBackdrop").hidden = false;
+    syncUserActivityToAdmin("checkout_started", true);
   }
 
   async function completeOrder(paymentMeta) {
@@ -1782,6 +1830,7 @@
     saveJSON(STORAGE_CART_KEY, state.cart);
     closeCartDrawer();
     renderAll();
+    syncUserActivityToAdmin("completed", true);
 
     document.getElementById("checkoutModalTitle").textContent = "Order Confirmed!";
     document.getElementById("checkoutModalSub").textContent = `${order.orderId} · Arriving in ${order.etaMinutes} mins`;

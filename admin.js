@@ -22,10 +22,13 @@
 
   const state = {
     passcode: sessionStorage.getItem(ADMIN_SESSION_KEY) || "",
-    activeTab: "orders",
+    activeTab: "users",
     orders: [],
     users: [],
     ratings: { totalRatings: 0, averageRating: null, recentReviews: [] },
+    telemetry: null,
+    userFilter: "all",
+    userSearch: "",
     priceSync: null,
     storageMode: "upstash-redis",
     catalogQuery: "",
@@ -109,6 +112,16 @@
       }
     } catch {
       state.priceSync = null;
+    }
+
+    // 5. Per-User Telemetry, Pending/Done Txns & Multi-Parameter Stats
+    try {
+      const r = await fetch(`/api/user_activity?passcode=${encodeURIComponent(state.passcode)}`);
+      if (r.ok) {
+        state.telemetry = await r.json();
+      }
+    } catch {
+      state.telemetry = null;
     }
 
     renderDashboard();
@@ -200,30 +213,38 @@
   }
 
   function renderKpis() {
-    const gmv = state.orders.reduce((s, o) => s + (o.breakdown ? o.breakdown.grandTotal : 0), 0);
-    const totalSaved = state.orders.reduce((s, o) => s + (o.breakdown ? o.breakdown.totalSavings : 0), 0);
+    const m = (state.telemetry && state.telemetry.metrics) || {};
+    const gmv = m.totalCompletedGmvINR !== undefined ? m.totalCompletedGmvINR : state.orders.reduce((s, o) => s + (o.breakdown ? o.breakdown.grandTotal : 0), 0);
+    const totalSaved = m.totalCustomerSavingsINR !== undefined ? m.totalCustomerSavingsINR : state.orders.reduce((s, o) => s + (o.breakdown ? o.breakdown.totalSavings : 0), 0);
     const avgRating = state.ratings.averageRating ? `★ ${state.ratings.averageRating}` : "No ratings yet";
+    const uniqueTotal = m.uniqueUsersTotal !== undefined ? m.uniqueUsersTotal : state.users.length;
+    const regCount = m.registeredUsersCount !== undefined ? m.registeredUsersCount : state.users.length;
+    const new24h = m.newUsersLast24h || 0;
+    const pendingCount = m.pendingCartsCount || 0;
+    const pendingVal = m.totalPendingCartValueINR || 0;
+    const convPct = m.cartToOrderConversionPct || 0;
+    const aov = m.avgOrderValueINR || 0;
 
     document.getElementById("adminKpiRow").innerHTML = `
       <div class="kpi-card">
-        <div class="kpi-label">Total Catalog SKUs (11 Categories)</div>
-        <div class="kpi-value">${PRODUCTS.length}</div>
-        <div class="kpi-sub">50+ SKUs/segment · ₹1–₹10 lowest</div>
+        <div class="kpi-label">Unique Users Tracked</div>
+        <div class="kpi-value">${uniqueTotal}</div>
+        <div class="kpi-sub">${regCount} registered · +${new24h} new (24h) · ${m.totalLogins || 0} logins</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Live Orders (${esc(state.storageMode)})</div>
-        <div class="kpi-value">${state.orders.length}</div>
-        <div class="kpi-sub">GMV ${SmartFee.formatINR(gmv)} · Saved ${SmartFee.formatINR(totalSaved)}</div>
+        <div class="kpi-label">Completed Txns (Done)</div>
+        <div class="kpi-value">${SmartFee.formatINR(gmv)}</div>
+        <div class="kpi-sub">${m.completedTxnsCount ?? state.orders.length} orders · AOV ${SmartFee.formatINR(aov)}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Registered Users</div>
-        <div class="kpi-value">${state.users.length}</div>
-        <div class="kpi-sub">Email-as-Passcode Auth</div>
+        <div class="kpi-label">Pending Cart Value</div>
+        <div class="kpi-value" style="color:var(--accent-gold-text);">${SmartFee.formatINR(pendingVal)}</div>
+        <div class="kpi-sub">${pendingCount} active pending cart${pendingCount === 1 ? "" : "s"}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Live Customer Rating</div>
-        <div class="kpi-value">${avgRating}</div>
-        <div class="kpi-sub">${state.ratings.totalRatings || 0} optional reviews</div>
+        <div class="kpi-label">Conversion &amp; Rating</div>
+        <div class="kpi-value" style="color:var(--primary);">${convPct}%</div>
+        <div class="kpi-sub">${avgRating} (${state.ratings.totalRatings || 0}) · Saved ${SmartFee.formatINR(totalSaved)}</div>
       </div>
     `;
   }
@@ -274,22 +295,220 @@
 
   function renderUsersTab() {
     const el = document.getElementById("tab-users");
-    if (state.users.length === 0) {
-      el.innerHTML = `<div class="coss-card empty-cart"><div class="empty-emoji">👥</div><h4>No registered users yet</h4><p>Users signing up on the storefront (Name + Email ID + +91 Mobile) sync here via Upstash Redis.</p></div>`;
-      return;
-    }
+    const ledger = (state.telemetry && state.telemetry.userLedger) || state.users.map((u) => ({
+      userKey: u.email,
+      name: u.name,
+      email: u.email,
+      mobile: u.mobile || "",
+      provider: u.provider || "email",
+      registered: true,
+      loginCount: u.loginCount || 1,
+      firstEntryAt: u.firstEntryAt || u.createdAt || "",
+      lastLoginAt: u.lastLoginAt || u.createdAt || "",
+      lastActiveAt: u.lastLoginAt || u.createdAt || "",
+      cartStatus: "idle",
+      pendingCartUnits: 0,
+      pendingCartValue: 0,
+      completedTxnsCount: 0,
+      completedTxnsValue: 0,
+      totalCombinedValue: 0,
+    }));
+
+    const q = (state.userSearch || "").trim().toLowerCase();
+    const filtered = ledger.filter((u) => {
+      if (state.userFilter === "pending" && !(u.pendingCartValue > 0)) return false;
+      if (state.userFilter === "done" && !(u.completedTxnsCount > 0)) return false;
+      if (state.userFilter === "registered" && !u.registered) return false;
+      if (q && !`${u.name} ${u.email} ${u.mobile} ${u.provider} ${u.userKey}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const statusBadge = (u) => {
+      if (u.cartStatus === "checkout_started" && u.pendingCartValue > 0) {
+        return `<span class="rule-badge badge-blue">💳 In Checkout</span>`;
+      }
+      if (u.pendingCartValue > 0) {
+        return `<span class="rule-badge" style="background:#fef3c7; color:#92400e;">🛒 Cart Pending</span>`;
+      }
+      if (u.completedTxnsCount > 0) {
+        return `<span class="rule-badge badge-green">✓ Done</span>`;
+      }
+      return `<span class="rule-badge" style="background:var(--secondary); color:var(--muted-foreground);">Signed In / Idle</span>`;
+    };
+
+    const recentLogins = (state.telemetry && state.telemetry.recentLogins) || [];
+
     el.innerHTML = `
-      <div class="admin-table-wrap">
-        <table class="admin-table">
-          <thead><tr><th>Name</th><th>Email ID (Passcode)</th><th>Login Provider</th><th>Indian Mobile</th><th>Signed Up</th></tr></thead>
-          <tbody>
-            ${state.users
-              .map(
-                (u) => `<tr><td><strong>${esc(u.name)}</strong></td><td>${esc(u.email)}</td><td><span class="rule-badge badge-blue">${esc((u.provider || "email").toUpperCase())}</span></td><td>${esc(u.mobile || "—")}</td><td>${esc(u.createdAt || "—")}</td></tr>`
-              )
-              .join("")}
-          </tbody>
-        </table>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between; margin-bottom:12px;">
+        <input type="search" id="adminUserSearchInput" class="coss-input" style="max-width:320px;" placeholder="Search unique user by name, email, mobile, provider..." value="${esc(state.userSearch)}" />
+        <div style="display:flex; gap:6px; flex-wrap:wrap;" id="adminUserFilterGroup">
+          <button type="button" class="coss-chip ${state.userFilter === "all" ? "active" : ""}" data-ufilt="all">All (${ledger.length})</button>
+          <button type="button" class="coss-chip ${state.userFilter === "registered" ? "active" : ""}" data-ufilt="registered">Registered (${ledger.filter((x) => x.registered).length})</button>
+          <button type="button" class="coss-chip ${state.userFilter === "pending" ? "active" : ""}" data-ufilt="pending">🛒 Pending Cart (${ledger.filter((x) => x.pendingCartValue > 0).length})</button>
+          <button type="button" class="coss-chip ${state.userFilter === "done" ? "active" : ""}" data-ufilt="done">✓ Done Txns (${ledger.filter((x) => x.completedTxnsCount > 0).length})</button>
+        </div>
+      </div>
+
+      ${
+        filtered.length === 0
+          ? `<div class="coss-card empty-cart"><div class="empty-emoji">👥</div><h4>No matching user entries yet</h4><p>Each new user login, cart update, or completed transaction automatically appears here with exact IST timestamps.</p></div>`
+          : `<div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Unique User</th>
+                    <th>Auth &amp; Logins</th>
+                    <th>Status</th>
+                    <th>Cart Pending (₹)</th>
+                    <th>Txns Done (₹)</th>
+                    <th>Total Value</th>
+                    <th>First Entry (IST)</th>
+                    <th>Last Login / Active (IST)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${filtered
+                    .map(
+                      (u) => `<tr>
+                        <td>
+                          <strong>${esc(u.name)}</strong> ${u.registered ? `<span style="color:var(--primary); font-size:11px; font-weight:800;">✓</span>` : `<span style="color:var(--subtle-ink); font-size:11px;">(Guest)</span>`}
+                          <div style="font-size:11.5px; color:var(--muted-foreground);">${esc(u.email || u.userKey)} ${u.mobile ? `· ${esc(u.mobile)}` : ""}</div>
+                        </td>
+                        <td>
+                          <span class="rule-badge badge-green">${esc(String(u.provider || "email").toUpperCase())}</span>
+                          <div style="font-size:11px; color:var(--subtle-ink); margin-top:2px;">${u.loginCount || 0} login${u.loginCount === 1 ? "" : "s"}</div>
+                        </td>
+                        <td>${statusBadge(u)}</td>
+                        <td>
+                          <strong style="color:${u.pendingCartValue > 0 ? "#b45309" : "var(--subtle-ink)"};">${SmartFee.formatINR(u.pendingCartValue || 0)}</strong>
+                          ${u.pendingCartUnits > 0 ? `<div style="font-size:11px; color:var(--subtle-ink);">${u.pendingCartUnits} unit${u.pendingCartUnits === 1 ? "" : "s"}</div>` : ""}
+                        </td>
+                        <td>
+                          <strong style="color:${u.completedTxnsValue > 0 ? "var(--primary)" : "var(--subtle-ink)"};">${SmartFee.formatINR(u.completedTxnsValue || 0)}</strong>
+                          <div style="font-size:11px; color:var(--subtle-ink);">${u.completedTxnsCount || 0} txn${u.completedTxnsCount === 1 ? "" : "s"}</div>
+                        </td>
+                        <td><strong>${SmartFee.formatINR(u.totalCombinedValue || 0)}</strong></td>
+                        <td style="font-size:11.5px;">${esc(formatIst(u.firstEntryAt))}</td>
+                        <td style="font-size:11.5px;">${esc(formatIst(u.lastActiveAt || u.lastLoginAt))}</td>
+                      </tr>`
+                    )
+                    .join("")}
+                </tbody>
+              </table>
+            </div>`
+      }
+
+      ${
+        recentLogins.length > 0
+          ? `<div class="coss-card" style="margin-top:16px;">
+              <h4 style="font-size:14px; margin-bottom:10px;">🕒 Recent Login &amp; Signup Audit Trail (${recentLogins.length})</h4>
+              <div style="display:flex; flex-direction:column; gap:6px;">
+                ${recentLogins
+                  .slice(0, 12)
+                  .map(
+                    (ev) => `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12px; padding:6px 10px; background:var(--secondary); border-radius:8px;">
+                      <div>
+                        <span class="rule-badge ${ev.event === "signup" ? "badge-emerald" : "badge-green"}" style="margin-right:6px;">${esc(String(ev.event || "login").toUpperCase())}</span>
+                        <strong>${esc(ev.name || ev.email)}</strong> <span style="color:var(--muted-foreground);">(${esc(ev.email)})</span> via <strong>${esc(String(ev.provider || "email").toUpperCase())}</strong>
+                      </div>
+                      <span style="color:var(--subtle-ink); white-space:nowrap;">${esc(formatIst(ev.timestamp))}</span>
+                    </div>`
+                  )
+                  .join("")}
+              </div>
+            </div>`
+          : ""
+      }
+    `;
+
+    const sInput = document.getElementById("adminUserSearchInput");
+    if (sInput) {
+      sInput.addEventListener("input", (e) => {
+        state.userSearch = e.target.value;
+        renderUsersTab();
+      });
+    }
+    const fGrp = document.getElementById("adminUserFilterGroup");
+    if (fGrp) {
+      fGrp.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-ufilt]");
+        if (!b) return;
+        state.userFilter = b.dataset.ufilt;
+        renderUsersTab();
+      });
+    }
+  }
+
+  function renderStatsTab() {
+    const el = document.getElementById("tab-stats");
+    if (!el) return;
+    const m = (state.telemetry && state.telemetry.metrics) || {};
+    const b = (state.telemetry && state.telemetry.breakdowns) || {};
+    const ps = state.priceSync || {};
+
+    const renderBarGroup = (title, mapObj, emptyText) => {
+      const entries = Object.entries(mapObj || {}).filter(([, v]) => v > 0);
+      const total = entries.reduce((s, [, v]) => s + v, 0) || 1;
+      return `
+        <div class="coss-card">
+          <h4 style="font-size:14px; font-weight:800; margin-bottom:12px;">${title}</h4>
+          ${
+            entries.length === 0
+              ? `<p style="font-size:12.5px; color:var(--muted-foreground);">${emptyText}</p>`
+              : entries
+                  .sort((a, b2) => b2[1] - a[1])
+                  .map(([label, val]) => {
+                    const pct = Math.round((val / total) * 100);
+                    return `
+                      <div style="margin-bottom:10px;">
+                        <div style="display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:4px;">
+                          <strong>${esc(label)}</strong>
+                          <span>${val} (${pct}%)</span>
+                        </div>
+                        <div class="sf-progress-track" style="height:8px;">
+                          <div class="sf-progress-fill" style="width:${pct}%"></div>
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join("")
+          }
+        </div>
+      `;
+    };
+
+    const avgSavings = (
+      PRODUCTS.reduce((s, p) => s + (p.undercut || 0), 0) / Math.max(1, PRODUCTS.length)
+    ).toFixed(2);
+
+    el.innerHTML = `
+      <div class="admin-kpi-row" style="margin-bottom:16px;">
+        <div class="kpi-card">
+          <div class="kpi-label">Registered vs Guest</div>
+          <div class="kpi-value">${m.registeredUsersCount || 0} / ${m.guestSessionsCount || 0}</div>
+          <div class="kpi-sub">Total Unique Entries: ${m.uniqueUsersTotal || 0}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Pipeline Value (Done + Pending)</div>
+          <div class="kpi-value">${SmartFee.formatINR((m.totalCompletedGmvINR || 0) + (m.totalPendingCartValueINR || 0))}</div>
+          <div class="kpi-sub">Done ${SmartFee.formatINR(m.totalCompletedGmvINR || 0)} + Pending ${SmartFee.formatINR(m.totalPendingCartValueINR || 0)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Savings / SKU</div>
+          <div class="kpi-value" style="color:var(--primary);">₹${avgSavings}</div>
+          <div class="kpi-sub">${PRODUCTS.length} SKUs · ${ps.dropsCount || 0} live price drops</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Positive Rating Share (4★–5★)</div>
+          <div class="kpi-value">${m.positiveRatingPct ?? 100}%</div>
+          <div class="kpi-sub">Avg ${m.avgRating ? `★ ${m.avgRating}` : "—"} across ${m.totalRatings || 0} reviews</div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px;">
+        ${renderBarGroup("🔐 Auth Provider Breakdown", b.providerMix, "No logins tracked yet.")}
+        ${renderBarGroup("💳 Payment Method Breakdown", b.paymentMix, "No completed orders yet.")}
+        ${renderBarGroup("🧺 Smart Fee Basket Tier Mix", b.smartFeeTierMix, "No completed orders yet.")}
       </div>
     `;
   }
@@ -397,8 +616,9 @@
 
   function renderDashboard() {
     renderKpis();
-    renderOrdersTab();
     renderUsersTab();
+    renderStatsTab();
+    renderOrdersTab();
     renderRatingsTab();
     renderCatalogAudit();
     renderAdminSimulator();
@@ -471,7 +691,7 @@
     if (!btn) return;
     state.activeTab = btn.dataset.atab;
     document.querySelectorAll("#adminTabs [data-atab]").forEach((b) => b.classList.toggle("active", b === btn));
-    ["orders", "users", "ratings", "catalog", "simulator"].forEach((t) => {
+    ["users", "stats", "orders", "ratings", "catalog", "simulator"].forEach((t) => {
       document.getElementById(`tab-${t}`).hidden = t !== state.activeTab;
     });
   });

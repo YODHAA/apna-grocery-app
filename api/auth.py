@@ -7,13 +7,19 @@ Backed by Upstash Redis REST API (KV_REST_API_URL + KV_REST_API_TOKEN).
 - GET /api/auth?role=admin&passcode=ADMIN5050 -> returns registered users list for Admin Dashboard
 """
 
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler
 import json
 import os
 import urllib.parse
 import urllib.request
 
+IST = timezone(timedelta(hours=5, minutes=30))
 ADMIN_PASSCODE = os.environ.get("ADMIN_PASSCODE", "ADMIN5050")
+
+
+def now_ist_iso():
+    return datetime.now(IST).isoformat()
 
 
 def get_redis_config():
@@ -110,6 +116,7 @@ class handler(BaseHTTPRequestHandler):
                 self._send(400, {"ok": False, "error": "Please enter valid Name, Email ID, and 10-digit Indian Mobile Number."})
                 return
 
+            now_ts = now_ist_iso()
             user_obj = {
                 "name": name,
                 "email": email,
@@ -119,13 +126,24 @@ class handler(BaseHTTPRequestHandler):
                 "registered": True,
                 "role": "user",
                 "address": body.get("address") or None,
-                "createdAt": str(body.get("createdAt") or ""),
+                "createdAt": now_ts,
+                "firstEntryAt": now_ts,
+                "lastLoginAt": now_ts,
+                "loginCount": 1,
             }
             url, token = get_redis_config()
             storage = "local-fallback"
             if url and token:
                 try:
                     redis_cmd(["HSET", "grocery:users", email, json.dumps(user_obj)])
+                    redis_cmd(["LPUSH", "grocery:login_events", json.dumps({
+                        "event": "signup",
+                        "email": email,
+                        "name": name,
+                        "provider": user_obj["provider"],
+                        "timestamp": now_ts,
+                    })])
+                    redis_cmd(["LTRIM", "grocery:login_events", 0, 199])
                     storage = "upstash-redis"
                 except Exception:
                     pass
@@ -165,6 +183,25 @@ class handler(BaseHTTPRequestHandler):
                     "error": f"Not yet registered! No account found for {email}. Please sign up with your Email ID first.",
                 })
                 return
+
+            now_ts = now_ist_iso()
+            user_obj["lastLoginAt"] = now_ts
+            user_obj["loginCount"] = int(user_obj.get("loginCount") or 0) + 1
+            if not user_obj.get("firstEntryAt"):
+                user_obj["firstEntryAt"] = user_obj.get("createdAt") or now_ts
+            if url and token:
+                try:
+                    redis_cmd(["HSET", "grocery:users", email, json.dumps(user_obj)])
+                    redis_cmd(["LPUSH", "grocery:login_events", json.dumps({
+                        "event": "login",
+                        "email": email,
+                        "name": user_obj.get("name") or email,
+                        "provider": "email",
+                        "timestamp": now_ts,
+                    })])
+                    redis_cmd(["LTRIM", "grocery:login_events", 0, 199])
+                except Exception:
+                    pass
 
             self._send(200, {"ok": True, "registered": True, "storage": storage, "user": user_obj})
             return
@@ -206,13 +243,26 @@ class handler(BaseHTTPRequestHandler):
                 })
                 return
 
+            now_ts = now_ist_iso()
             existing["provider"] = provider
             existing["registered"] = True
+            existing["lastLoginAt"] = now_ts
+            existing["loginCount"] = int(existing.get("loginCount") or 0) + 1
+            if not existing.get("firstEntryAt"):
+                existing["firstEntryAt"] = existing.get("createdAt") or now_ts
             if name and not existing.get("name"):
                 existing["name"] = name
             if url and token:
                 try:
                     redis_cmd(["HSET", "grocery:users", email, json.dumps(existing)])
+                    redis_cmd(["LPUSH", "grocery:login_events", json.dumps({
+                        "event": "social_login",
+                        "email": email,
+                        "name": existing.get("name") or email,
+                        "provider": provider,
+                        "timestamp": now_ts,
+                    })])
+                    redis_cmd(["LTRIM", "grocery:login_events", 0, 199])
                 except Exception:
                     pass
 
