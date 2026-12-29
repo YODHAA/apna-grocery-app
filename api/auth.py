@@ -115,6 +115,8 @@ class handler(BaseHTTPRequestHandler):
                 "email": email,
                 "mobile": mobile,
                 "passcodeHint": email,
+                "provider": str(body.get("provider") or "email").strip().lower(),
+                "registered": True,
                 "role": "user",
                 "address": body.get("address") or None,
                 "createdAt": str(body.get("createdAt") or ""),
@@ -127,10 +129,10 @@ class handler(BaseHTTPRequestHandler):
                     storage = "upstash-redis"
                 except Exception:
                     pass
-            self._send(201, {"ok": True, "storage": storage, "user": user_obj})
+            self._send(201, {"ok": True, "registered": True, "storage": storage, "user": user_obj})
             return
 
-        # 3. Normal User Login (Single-field Email ID Passcode)
+        # 3. Normal User Login (Single-field Email ID Passcode — strictly checks DB registration)
         if action == "login":
             email = str(body.get("email") or "").strip().lower()
             passcode = str(body.get("passcode") or email).strip().lower()
@@ -150,28 +152,24 @@ class handler(BaseHTTPRequestHandler):
                     if raw_u:
                         user_obj = json.loads(raw_u)
                         storage = "upstash-redis"
-                except Exception:
-                    pass
+                except Exception as exc:
+                    self._send(503, {"ok": False, "error": f"Database check unavailable: {str(exc)[:100]}"})
+                    return
 
             if not user_obj:
-                # Allow instant frictionless login if email matches passcode, creating profile seamlessly
-                user_obj = {
-                    "name": email.split("@")[0].replace(".", " ").title(),
+                self._send(404, {
+                    "ok": False,
+                    "registered": False,
+                    "code": "NOT_REGISTERED",
                     "email": email,
-                    "mobile": str(body.get("mobile") or ""),
-                    "role": "user",
-                }
-                if url and token:
-                    try:
-                        redis_cmd(["HSET", "grocery:users", email, json.dumps(user_obj)])
-                        storage = "upstash-redis"
-                    except Exception:
-                        pass
+                    "error": f"Not yet registered! No account found for {email}. Please sign up with your Email ID first.",
+                })
+                return
 
-            self._send(200, {"ok": True, "storage": storage, "user": user_obj})
+            self._send(200, {"ok": True, "registered": True, "storage": storage, "user": user_obj})
             return
 
-        # 4. Social Provider Login (Google / Microsoft / Yahoo)
+        # 4. Social Provider Login (Google / Microsoft / Yahoo — strictly checks DB signup by email!)
         if action == "social_login":
             provider = str(body.get("provider") or "").strip().lower()
             email = str(body.get("email") or "").strip().lower()[:100]
@@ -183,32 +181,58 @@ class handler(BaseHTTPRequestHandler):
                 self._send(400, {"ok": False, "error": f"Please enter a valid {provider.title()} email address."})
                 return
 
-            display_name = name or email.split("@")[0].replace(".", " ").replace("_", " ").title()
-            user_obj = {
-                "name": display_name,
-                "email": email,
-                "mobile": str(body.get("mobile") or ""),
-                "provider": provider,
-                "role": "user",
-                "createdAt": str(body.get("createdAt") or ""),
-            }
             url, token = get_redis_config()
+            existing = None
             storage = "local-fallback"
             if url and token:
                 try:
                     existing_raw = redis_cmd(["HGET", "grocery:users", email])
                     if existing_raw:
                         existing = json.loads(existing_raw)
-                        existing["provider"] = provider
-                        if name:
-                            existing["name"] = name
-                        user_obj = existing
-                    redis_cmd(["HSET", "grocery:users", email, json.dumps(user_obj)])
-                    storage = "upstash-redis"
+                        storage = "upstash-redis"
+                except Exception as exc:
+                    self._send(503, {"ok": False, "error": f"Database check unavailable: {str(exc)[:100]}"})
+                    return
+
+            # Strict DB Check: Is signup by this email done? If NOT -> flag NOT YET REGISTERED!
+            if not existing:
+                self._send(404, {
+                    "ok": False,
+                    "registered": False,
+                    "code": "NOT_REGISTERED",
+                    "provider": provider,
+                    "email": email,
+                    "error": f"Not yet registered! {email} has not signed up on Apna Grocery yet. Please complete Sign Up first.",
+                })
+                return
+
+            existing["provider"] = provider
+            existing["registered"] = True
+            if name and not existing.get("name"):
+                existing["name"] = name
+            if url and token:
+                try:
+                    redis_cmd(["HSET", "grocery:users", email, json.dumps(existing)])
                 except Exception:
                     pass
 
-            self._send(200, {"ok": True, "storage": storage, "user": user_obj})
+            self._send(200, {"ok": True, "registered": True, "provider": provider, "storage": storage, "user": existing})
+            return
+
+        # 5. Check Email Registration Status in DB
+        if action == "check_email":
+            email = str(body.get("email") or "").strip().lower()[:100]
+            if not email or "@" not in email:
+                self._send(400, {"ok": False, "error": "Valid email required."})
+                return
+            url, token = get_redis_config()
+            registered = False
+            if url and token:
+                try:
+                    registered = bool(redis_cmd(["HEXISTS", "grocery:users", email]))
+                except Exception:
+                    registered = False
+            self._send(200, {"ok": True, "email": email, "registered": registered})
             return
 
         self._send(400, {"ok": False, "error": "Unsupported action"})

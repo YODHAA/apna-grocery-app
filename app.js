@@ -1886,20 +1886,55 @@
       document.getElementById("socialProviderForm").hidden = true;
     });
 
+    function clearAuthStatusBanner() {
+      const b = document.getElementById("authStatusBanner");
+      if (b) {
+        b.hidden = true;
+        b.innerHTML = "";
+      }
+    }
+
+    function showNotRegisteredFlag(email, providerLabel, customMessage) {
+      const b = document.getElementById("authStatusBanner");
+      if (!b) return;
+      b.hidden = false;
+      b.innerHTML = `
+        <div style="background:#fef2f2; border:1px solid #fca5a5; border-radius:10px; padding:11px 12px; font-size:12.5px; color:#991b1b; margin-bottom:10px;">
+          <strong style="display:block; margin-bottom:4px;">⚠️ Not Yet Registered (${escapeHtml(providerLabel)})</strong>
+          <p style="margin:0 0 8px;">${escapeHtml(customMessage || `Email ${email} is not registered in Apna Grocery DB yet. Please complete Sign Up first.`)}</p>
+          <button type="button" class="btn-outline-green" id="switchToSignupWithEmailBtn" style="font-size:12px; padding:6px 12px; background:#fff;">
+            Sign Up with ${escapeHtml(email)} →
+          </button>
+        </div>
+      `;
+      const swBtn = document.getElementById("switchToSignupWithEmailBtn");
+      if (swBtn) {
+        swBtn.addEventListener("click", () => {
+          document.getElementById("socialProviderForm").hidden = true;
+          clearAuthStatusBanner();
+          document.querySelectorAll("#authModeTabs .seg-btn").forEach((tab) => {
+            tab.classList.toggle("active", tab.dataset.authTab === "signup");
+          });
+          renderAuthModalState();
+          const sEmail = document.getElementById("signupEmailInput");
+          if (sEmail) sEmail.value = email;
+          const sName = document.getElementById("signupNameInput");
+          if (sName) sName.focus();
+        });
+      }
+    }
+
     document.getElementById("socialSubmitBtn").addEventListener("click", async () => {
+      clearAuthStatusBanner();
       const email = document.getElementById("socialEmailInput").value.trim().toLowerCase();
       const name = document.getElementById("socialNameInput").value.trim();
       if (!email.includes("@")) {
         showToast(`Please enter a valid ${activeSocialProvider.toUpperCase()} email address.`);
         return;
       }
-      let userObj = {
-        name: name || email.split("@")[0].replace(".", " ").replace("_", " ").replace(/\b\w/g, (c) => c.toUpperCase()),
-        email,
-        mobile: "",
-        provider: activeSocialProvider,
-        role: "user",
-      };
+      const btn = document.getElementById("socialSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Checking DB registration...";
       try {
         const res = await fetch("/api/auth", {
           method: "POST",
@@ -1909,30 +1944,40 @@
             provider: activeSocialProvider,
             email,
             name,
-            createdAt: new Date().toLocaleString("en-IN"),
           }),
         });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.user) userObj = data.user;
+        const data = await res.json();
+        if (res.status === 404 || data.code === "NOT_REGISTERED" || data.registered === false) {
+          showNotRegisteredFlag(email, activeSocialProvider.toUpperCase(), data.error);
+          showToast("Not yet registered! Please sign up with this Email ID first.");
+          return;
         }
+        if (!res.ok || !data.ok || !data.user) {
+          showToast(data.error || "Unable to verify account right now.");
+          return;
+        }
+        state.user = data.user;
+        saveJSON(STORAGE_USER_KEY, state.user);
+        document.getElementById("socialProviderForm").hidden = true;
+        document.getElementById("otpModalBackdrop").hidden = true;
+        renderUserLabel();
+        showToast(`Verified & signed in with ${activeSocialProvider.toUpperCase()} as ${data.user.name}!`);
       } catch {
-        // local fallback
+        showToast("Unable to reach auth DB. Please try again.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Continue & Sign In";
       }
-      state.user = userObj;
-      saveJSON(STORAGE_USER_KEY, state.user);
-      document.getElementById("socialProviderForm").hidden = true;
-      document.getElementById("otpModalBackdrop").hidden = true;
-      renderUserLabel();
-      showToast(`Signed in with ${activeSocialProvider.toUpperCase()} as ${userObj.name}!`);
     });
     document.getElementById("authModeTabs").addEventListener("click", (e) => {
       const btn = e.target.closest(".seg-btn");
       if (!btn) return;
+      clearAuthStatusBanner();
       document.querySelectorAll("#authModeTabs .seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
       renderAuthModalState();
     });
     document.getElementById("userSignupBtn").addEventListener("click", async () => {
+      clearAuthStatusBanner();
       const name = document.getElementById("signupNameInput").value.trim();
       const email = document.getElementById("signupEmailInput").value.trim().toLowerCase();
       const mobile = document.getElementById("signupPhoneInput").value.trim();
@@ -1957,37 +2002,49 @@
       } catch {
         // local fallback
       }
-      state.user = { name, email, mobile: "+91 " + mobile, role: "user" };
+      state.user = { name, email, mobile: "+91 " + mobile, registered: true, role: "user" };
       saveJSON(STORAGE_USER_KEY, state.user);
       document.getElementById("otpModalBackdrop").hidden = true;
       renderUserLabel();
-      showToast(`Welcome ${name}! Your Email ID (${email}) is your login passcode.`);
+      showToast(`Registered & signed in! ${email} can now log in via Google, Microsoft, Yahoo or Email.`);
     });
     document.getElementById("userLoginBtn").addEventListener("click", async () => {
+      clearAuthStatusBanner();
       const email = document.getElementById("loginEmailInput").value.trim().toLowerCase();
       if (!email.includes("@")) {
         showToast("Please enter a valid Registered Email ID.");
         return;
       }
-      let userObj = { name: email.split("@")[0].replace(".", " ").toUpperCase(), email, mobile: "", role: "user" };
+      const btn = document.getElementById("userLoginBtn");
+      btn.disabled = true;
+      btn.textContent = "Checking DB registration...";
       try {
         const res = await fetch("/api/auth", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "login", email, passcode: email }),
         });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.user) userObj = data.user;
+        const data = await res.json();
+        if (res.status === 404 || data.code === "NOT_REGISTERED" || data.registered === false) {
+          showNotRegisteredFlag(email, "Email Sign-In", data.error);
+          showToast("Not yet registered! Please sign up with this Email ID first.");
+          return;
         }
+        if (!res.ok || !data.ok || !data.user) {
+          showToast(data.error || "Sign in failed.");
+          return;
+        }
+        state.user = data.user;
+        saveJSON(STORAGE_USER_KEY, state.user);
+        document.getElementById("otpModalBackdrop").hidden = true;
+        renderUserLabel();
+        showToast(`Signed in as ${data.user.name}!`);
       } catch {
-        // local fallback
+        showToast("Unable to reach auth DB. Please try again.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Sign In to Apna Grocery";
       }
-      state.user = userObj;
-      saveJSON(STORAGE_USER_KEY, state.user);
-      document.getElementById("otpModalBackdrop").hidden = true;
-      renderUserLabel();
-      showToast(`Signed in as ${userObj.name}!`);
     });
     document.getElementById("openRateModalBtn").addEventListener("click", openRateModal);
     document.getElementById("closeRateModalBtn").addEventListener("click", () => {
