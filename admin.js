@@ -293,6 +293,17 @@
     `;
   }
 
+  function formatDuration(totalSec) {
+    const s = Math.max(0, Math.round(Number(totalSec) || 0));
+    if (s === 0) return "0s";
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const secs = s % 60;
+    if (hrs > 0) return `${hrs}h ${mins}m`;
+    if (mins > 0) return `${mins}m ${secs}s`;
+    return `${secs}s`;
+  }
+
   function renderUsersTab() {
     const el = document.getElementById("tab-users");
     const ledger = (state.telemetry && state.telemetry.userLedger) || state.users.map((u) => ({
@@ -361,9 +372,8 @@
                     <th>Status</th>
                     <th>Cart Pending (₹)</th>
                     <th>Txns Done (₹)</th>
-                    <th>Total Value</th>
-                    <th>First Entry (IST)</th>
-                    <th>Last Login / Active (IST)</th>
+                    <th>Time Spent</th>
+                    <th>Latest Login / Active (IST)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -387,37 +397,14 @@
                           <strong style="color:${u.completedTxnsValue > 0 ? "var(--primary)" : "var(--subtle-ink)"};">${SmartFee.formatINR(u.completedTxnsValue || 0)}</strong>
                           <div style="font-size:11px; color:var(--subtle-ink);">${u.completedTxnsCount || 0} txn${u.completedTxnsCount === 1 ? "" : "s"}</div>
                         </td>
-                        <td><strong>${SmartFee.formatINR(u.totalCombinedValue || 0)}</strong></td>
-                        <td style="font-size:11.5px;">${esc(formatIst(u.firstEntryAt))}</td>
-                        <td style="font-size:11.5px;">${esc(formatIst(u.lastActiveAt || u.lastLoginAt))}</td>
+                        <td><strong>${esc(formatDuration(u.totalTimeSpentSec))}</strong></td>
+                        <td style="font-size:11.5px;">${esc(formatIst(u.lastLoginAt || u.lastActiveAt))}</td>
                       </tr>`
                     )
                     .join("")}
                 </tbody>
               </table>
             </div>`
-      }
-
-      ${
-        recentLogins.length > 0
-          ? `<div class="coss-card" style="margin-top:16px;">
-              <h4 style="font-size:14px; margin-bottom:10px;">🕒 Recent Login &amp; Signup Audit Trail (${recentLogins.length})</h4>
-              <div style="display:flex; flex-direction:column; gap:6px;">
-                ${recentLogins
-                  .slice(0, 12)
-                  .map(
-                    (ev) => `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12px; padding:6px 10px; background:var(--secondary); border-radius:8px;">
-                      <div>
-                        <span class="rule-badge ${ev.event === "signup" ? "badge-emerald" : "badge-green"}" style="margin-right:6px;">${esc(String(ev.event || "login").toUpperCase())}</span>
-                        <strong>${esc(ev.name || ev.email)}</strong> <span style="color:var(--muted-foreground);">(${esc(ev.email)})</span> via <strong>${esc(String(ev.provider || "email").toUpperCase())}</strong>
-                      </div>
-                      <span style="color:var(--subtle-ink); white-space:nowrap;">${esc(formatIst(ev.timestamp))}</span>
-                    </div>`
-                  )
-                  .join("")}
-              </div>
-            </div>`
-          : ""
       }
     `;
 
@@ -437,6 +424,75 @@
         renderUsersTab();
       });
     }
+  }
+
+  function renderLoginTrailsTab() {
+    const el = document.getElementById("tab-trails");
+    if (!el) return;
+    const m = (state.telemetry && state.telemetry.metrics) || {};
+    const trails = (state.telemetry && state.telemetry.uniqueLoginTrails) || [];
+
+    el.innerHTML = `
+      <div class="admin-kpi-row" style="margin-bottom:16px;">
+        <div class="kpi-card">
+          <div class="kpi-label">Unique Logged-In Users</div>
+          <div class="kpi-value">${trails.length}</div>
+          <div class="kpi-sub">${m.totalLogins || 0} cumulative logins</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Time Spent After Login</div>
+          <div class="kpi-value" style="color:var(--primary);">${esc(formatDuration(m.totalTimeSpentSecAllUsers || 0))}</div>
+          <div class="kpi-sub">Active foreground time across all users</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Time / Unique User</div>
+          <div class="kpi-value">${esc(formatDuration(m.avgTimeSpentPerUserSec || 0))}</div>
+          <div class="kpi-sub">Cumulative engagement per shopper</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Time / Login Session</div>
+          <div class="kpi-value">${esc(formatDuration(m.avgTimePerLoginSec || 0))}</div>
+          <div class="kpi-sub">Tracked via 30s active heartbeat</div>
+        </div>
+      </div>
+
+      ${
+        trails.length === 0
+          ? `<div class="coss-card empty-cart"><div class="empty-emoji">⏱️</div><h4>No login trails recorded yet</h4><p>Each unique user's login count, latest login timestamp, and active post-login time spent appear here (deduplicated per user).</p></div>`
+          : `<div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Unique User</th>
+                    <th>Provider</th>
+                    <th>Login Count</th>
+                    <th>Latest Login (IST)</th>
+                    <th>First Login (IST)</th>
+                    <th>Total Time Spent</th>
+                    <th>Last Session</th>
+                    <th>Avg / Login</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${trails
+                    .map(
+                      (t) => `<tr>
+                        <td><strong>${esc(t.name)}</strong><div style="font-size:11.5px; color:var(--muted-foreground);">${esc(t.email)}</div></td>
+                        <td><span class="rule-badge badge-green">${esc(String(t.provider || "email").toUpperCase())}</span></td>
+                        <td><strong>${t.loginCount}</strong></td>
+                        <td style="font-size:12px;"><strong>${esc(formatIst(t.latestLoginAt))}</strong></td>
+                        <td style="font-size:11.5px; color:var(--muted-foreground);">${esc(formatIst(t.firstLoginAt))}</td>
+                        <td><strong style="color:var(--primary);">${esc(formatDuration(t.totalTimeSpentSec))}</strong></td>
+                        <td>${esc(formatDuration(t.lastSessionSec))}</td>
+                        <td>${esc(formatDuration(t.avgTimePerLoginSec))}</td>
+                      </tr>`
+                    )
+                    .join("")}
+                </tbody>
+              </table>
+            </div>`
+      }
+    `;
   }
 
   function renderStatsTab() {
@@ -617,6 +673,7 @@
   function renderDashboard() {
     renderKpis();
     renderUsersTab();
+    renderLoginTrailsTab();
     renderStatsTab();
     renderOrdersTab();
     renderRatingsTab();
@@ -700,7 +757,7 @@
     if (!btn) return;
     state.activeTab = btn.dataset.atab;
     document.querySelectorAll("#adminTabs [data-atab]").forEach((b) => b.classList.toggle("active", b === btn));
-    ["users", "stats", "orders", "ratings", "catalog", "simulator"].forEach((t) => {
+    ["users", "trails", "stats", "orders", "ratings", "catalog", "simulator"].forEach((t) => {
       document.getElementById(`tab-${t}`).hidden = t !== state.activeTab;
     });
   });

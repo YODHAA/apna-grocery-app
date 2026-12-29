@@ -3033,6 +3033,64 @@
     }
   }
 
+  // Track active post-login time spent in app (reported every 30s & on background/close via sendBeacon)
+  let activeSessionSec = 0;
+  let lastHeartbeatTs = Date.now();
+  let unsentActiveSec = 0;
+
+  function flushTimeSpent(useBeacon) {
+    if (!state.user || !state.user.email) return;
+    if (document.visibilityState === "visible") {
+      const now = Date.now();
+      const elapsed = Math.floor((now - lastHeartbeatTs) / 1000);
+      if (elapsed > 0 && elapsed < 300) {
+        unsentActiveSec += elapsed;
+        activeSessionSec += elapsed;
+      }
+      lastHeartbeatTs = now;
+    }
+    if (unsentActiveSec <= 0) return;
+    const delta = unsentActiveSec;
+    unsentActiveSec = 0;
+    const bd = getBreakdown();
+    const store = getSelectedStore();
+    const payload = JSON.stringify({
+      sessionId: getOrCreateSessionId(),
+      email: state.user.email,
+      name: state.user.name || getWelcomeName(state.user),
+      mobile: state.user.mobile || "",
+      provider: state.user.provider || "email",
+      city: store ? store.city : "Bengaluru",
+      status: bd.isEmpty ? "idle" : "pending_cart",
+      pendingCartUnits: bd.totalUnits || 0,
+      pendingItemTotal: bd.itemTotal || 0,
+      pendingCartValue: bd.grandTotal || 0,
+      sessionDeltaSec: delta,
+      currentSessionSec: activeSessionSec,
+    });
+    if (useBeacon && navigator.sendBeacon) {
+      navigator.sendBeacon("/api/user_activity", new Blob([payload], { type: "application/json" }));
+    } else {
+      fetch("/api/user_activity", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+      }).catch(() => {});
+    }
+  }
+
+  function startPostLoginTimeTracker() {
+    setInterval(() => flushTimeSpent(false), 30000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        flushTimeSpent(true);
+      } else {
+        lastHeartbeatTs = Date.now();
+      }
+    });
+    window.addEventListener("pagehide", () => flushTimeSpent(true));
+  }
+
   /* ---------------- INIT ---------------- */
   initDarkstoreSelect();
   bindEvents();
@@ -3040,6 +3098,7 @@
   renderTestimonialsSection();
   startCountdown();
   initPwaInstall();
+  startPostLoginTimeTracker();
   syncLivePricesFromBackend();
   syncOrdersFromBackend();
   syncUserStateFromBackend();

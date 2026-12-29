@@ -105,6 +105,8 @@ def build_admin_telemetry():
                 "completedTxnsCount": 0,
                 "completedTxnsValue": 0,
                 "totalSavingsDelivered": 0,
+                "totalTimeSpentSec": 0,
+                "lastSessionSec": 0,
                 "city": d.get("city") or "Bengaluru",
             }
         return ledger[k]
@@ -158,6 +160,8 @@ def build_admin_telemetry():
         row["pendingCartUnits"] = int(c.get("pendingCartUnits") or 0)
         row["pendingCartValue"] = int(round(float(c.get("pendingCartValue") or 0)))
         row["pendingItemTotal"] = int(round(float(c.get("pendingItemTotal") or 0)))
+        row["totalTimeSpentSec"] = max(row["totalTimeSpentSec"], int(c.get("totalTimeSpentSec") or 0))
+        row["lastSessionSec"] = int(c.get("lastSessionSec") or 0)
         row["cartStatus"] = str(c.get("status") or ("pending_cart" if row["pendingCartValue"] > 0 else "idle"))
         if c.get("city"):
             row["city"] = c["city"]
@@ -224,19 +228,69 @@ def build_admin_telemetry():
     avg_rating = round(sum(stars_list) / len(stars_list), 2) if stars_list else None
     positive_rating_pct = round(sum(1 for s in stars_list if s >= 4) / len(stars_list) * 100, 1) if stars_list else 100.0
 
-    # 5. Recent Logins Audit Log
-    recent_logins = []
+    # 5. Deduplicated Per-Unique-User Login Trails (1 row per unique user: login count + latest login + time spent!)
+    login_trails_map = {}
     for raw in logins_raw:
         try:
-            recent_logins.append(json.loads(raw))
+            ev = json.loads(raw)
         except Exception:
             continue
+        em = (ev.get("email") or "").strip().lower()
+        if not em:
+            continue
+        ts_ev = ev.get("timestamp") or ""
+        if em not in login_trails_map:
+            login_trails_map[em] = {
+                "email": em,
+                "name": ev.get("name") or em.split("@")[0],
+                "provider": ev.get("provider") or "email",
+                "eventCount": 1,
+                "latestLoginAt": ts_ev,
+                "firstLoginAt": ts_ev,
+            }
+        else:
+            t = login_trails_map[em]
+            t["eventCount"] += 1
+            if ts_ev and ts_ev > (t["latestLoginAt"] or ""):
+                t["latestLoginAt"] = ts_ev
+                if ev.get("provider"):
+                    t["provider"] = ev["provider"]
+            if ts_ev and (not t["firstLoginAt"] or ts_ev < t["firstLoginAt"]):
+                t["firstLoginAt"] = ts_ev
 
-    # 6. Compute Executive Multi-Parameter Stats
+    # 6. Compute Executive Multi-Parameter Stats + Unique Login Trails
     user_list = list(ledger.values())
     for u in user_list:
         u["totalCombinedValue"] = u["completedTxnsValue"] + u["pendingCartValue"]
+        lt = login_trails_map.get(u.get("email") or "")
+        if lt:
+            u["loginCount"] = max(int(u.get("loginCount") or 0), lt["eventCount"])
+            if lt["latestLoginAt"] and lt["latestLoginAt"] > (u.get("lastLoginAt") or ""):
+                u["lastLoginAt"] = lt["latestLoginAt"]
+            if lt["firstLoginAt"] and (not u.get("firstEntryAt") or lt["firstLoginAt"] < u["firstEntryAt"]):
+                u["firstEntryAt"] = lt["firstLoginAt"]
     user_list.sort(key=lambda x: (x.get("lastActiveAt") or "", x.get("totalCombinedValue") or 0), reverse=True)
+
+    unique_login_trails = []
+    total_time_all_sec = 0
+    for u in user_list:
+        if not u["registered"] and (u.get("loginCount") or 0) == 0:
+            continue
+        l_cnt = max(1, int(u.get("loginCount") or 1))
+        t_sec = int(u.get("totalTimeSpentSec") or 0)
+        total_time_all_sec += t_sec
+        unique_login_trails.append({
+            "name": u["name"],
+            "email": u["email"] or u["userKey"],
+            "provider": u["provider"],
+            "loginCount": l_cnt,
+            "firstLoginAt": u.get("firstEntryAt") or "",
+            "latestLoginAt": u.get("lastLoginAt") or u.get("lastActiveAt") or "",
+            "totalTimeSpentSec": t_sec,
+            "lastSessionSec": int(u.get("lastSessionSec") or 0),
+            "avgTimePerLoginSec": int(round(t_sec / l_cnt)),
+        })
+    unique_login_trails.sort(key=lambda x: (x.get("latestLoginAt") or "", x.get("loginCount") or 0), reverse=True)
 
     cutoff_24h = now_ist() - timedelta(hours=24)
     new_users_24h = 0
@@ -262,6 +316,8 @@ def build_admin_telemetry():
     funnel_denom = completed_txns_total + pending_carts_count
     conv_pct = round((completed_txns_total / funnel_denom) * 100, 1) if funnel_denom > 0 else 0.0
     aov = round(total_completed_gmv / completed_txns_total) if completed_txns_total > 0 else 0
+    avg_time_per_user = int(round(total_time_all_sec / len(unique_login_trails))) if unique_login_trails else 0
+    avg_time_per_login = int(round(total_time_all_sec / max(1, total_logins))) if total_logins else 0
 
     return {
         "ok": True,
@@ -273,6 +329,9 @@ def build_admin_telemetry():
             "guestSessionsCount": len(user_list) - registered_count,
             "newUsersLast24h": new_users_24h,
             "totalLogins": total_logins,
+            "totalTimeSpentSecAllUsers": total_time_all_sec,
+            "avgTimeSpentPerUserSec": avg_time_per_user,
+            "avgTimePerLoginSec": avg_time_per_login,
             "pendingCartsCount": pending_carts_count,
             "totalPendingCartValueINR": total_pending_value,
             "completedTxnsCount": completed_txns_total,
@@ -290,7 +349,7 @@ def build_admin_telemetry():
             "smartFeeTierMix": tier_mix,
         },
         "userLedger": user_list[:150],
-        "recentLogins": recent_logins[:30],
+        "uniqueLoginTrails": unique_login_trails[:150],
     }
 
 
@@ -364,6 +423,11 @@ class handler(BaseHTTPRequestHandler):
         ts = now_ist().isoformat()
         url, token = get_redis_config()
         first_entry = ts
+        prev_total_sec = 0
+        prev_last_session_sec = 0
+        prev_cart = {}
+        prev_addr = None
+        prev_pm = "UPI"
         if url and token:
             try:
                 existing_raw = redis_cmd(["HGET", "grocery:user_carts", user_key])
@@ -371,12 +435,24 @@ class handler(BaseHTTPRequestHandler):
                     existing = json.loads(existing_raw)
                     if existing.get("firstEntryAt"):
                         first_entry = existing["firstEntryAt"]
+                    prev_total_sec = int(existing.get("totalTimeSpentSec") or 0)
+                    prev_last_session_sec = int(existing.get("lastSessionSec") or 0)
+                    if isinstance(existing.get("cart"), dict):
+                        prev_cart = existing["cart"]
+                    prev_addr = existing.get("savedAddress")
+                    prev_pm = existing.get("paymentMethod") or "UPI"
             except Exception:
                 pass
 
+        delta_sec = max(0, min(3600, int(body.get("sessionDeltaSec") or 0)))
+        cur_session_sec = max(0, min(86400, int(body.get("currentSessionSec") or 0)))
+        new_total_sec = prev_total_sec + delta_sec
+        new_last_session_sec = cur_session_sec if cur_session_sec > 0 else prev_last_session_sec
+
         raw_cart = body.get("cart")
-        clean_cart = {}
+        clean_cart = prev_cart
         if isinstance(raw_cart, dict):
+            clean_cart = {}
             for k, v in list(raw_cart.items())[:100]:
                 try:
                     q = int(v)
@@ -396,9 +472,11 @@ class handler(BaseHTTPRequestHandler):
             "pendingCartUnits": int(body.get("pendingCartUnits") or 0),
             "pendingItemTotal": int(round(float(body.get("pendingItemTotal") or 0))),
             "pendingCartValue": int(round(float(body.get("pendingCartValue") or 0))),
+            "totalTimeSpentSec": new_total_sec,
+            "lastSessionSec": new_last_session_sec,
             "cart": clean_cart,
-            "savedAddress": body.get("savedAddress") if isinstance(body.get("savedAddress"), dict) else None,
-            "paymentMethod": str(body.get("paymentMethod") or "UPI")[:16],
+            "savedAddress": body.get("savedAddress") if isinstance(body.get("savedAddress"), dict) else prev_addr,
+            "paymentMethod": str(body.get("paymentMethod") or prev_pm)[:16],
             "firstEntryAt": first_entry,
             "lastActiveAt": ts,
         }
