@@ -988,54 +988,155 @@ def resolve_product_image(name, category):
     return VERIFIED_PHOTOS["vegetables"]
 
 
+CATEGORY_EXPANSION_PROFILES = {
+    "Fruits & Vegetables": [
+        ("Family Pack (2x)", "2x Pack", 1.90, False),
+        ("Organic Bengaluru Farm", "Fresh Pack", 1.18, True),
+    ],
+    "Dairy & Breakfast": [
+        ("Family Saver (Pack of 2)", "2x Pack", 1.92, True),
+        ("Bengaluru Daily Fresh", "Daily Pack", 1.12, True),
+    ],
+    "Grocery & Staples": [
+        ("Monthly Saver Pack (2x)", "2x Pack", 1.88, True),
+        ("Value Refill Pouch", "Refill Pack", 0.94, True),
+    ],
+    "Snacks & Munchies": [
+        ("Party Saver (Pack of 2)", "2x Pack", 1.90, False),
+        ("Evening Combo Pack", "Combo Pack", 1.45, True),
+    ],
+    "Cold Drinks & Juices": [
+        ("Chilled Saver (Pack of 2)", "2x Pack", 1.90, True),
+        ("Party Pack of 4", "4x Pack", 3.65, False),
+    ],
+    "Instant & Frozen Food": [
+        ("Family Combo (Pack of 2)", "2x Pack", 1.90, True),
+        ("Quick Meal Saver", "Value Pack", 1.35, True),
+    ],
+    "Household Care": [
+        ("Super Saver (Pack of 2)", "2x Pack", 1.88, True),
+        ("Eco Refill Pack", "Refill Pack", 0.92, True),
+    ],
+    "Personal Care": [
+        ("Value Twin Pack (2x)", "2x Pack", 1.88, True),
+        ("Travel & Daily Pack", "Mini Pack", 0.68, True),
+    ],
+    "Baby Care": [
+        ("Monthly Mega Pack (2x)", "2x Pack", 1.86, True),
+        ("Gentle Care Saver", "Value Pack", 1.25, True),
+    ],
+    "Pet Care": [
+        ("Monthly Value Pack (2x)", "2x Pack", 1.88, True),
+        ("Vet Choice Saver", "Combo Pack", 1.30, False),
+    ],
+    "Pharmacy": [
+        ("Family Health Pack (2x)", "2x Pack", 1.90, True),
+        ("Home First-Aid Saver", "Value Pack", 1.25, True),
+    ],
+}
+
+
 def build_category_products():
     items = []
     global_idx = 0
+
+    def make_sku(slug, item_id, brand, name, weight, mrp, comp_price, emoji, is_staple, cat_name, seq_idx, featured=False, deal=False, in_stock=True):
+        nonlocal global_idx
+        global_idx += 1
+        mrp = max(14, int(round(mrp)))
+        comp_price = max(12, min(mrp, int(round(comp_price))))
+        comp_name, comp_prices = build_competitor_prices(cat_name, mrp, comp_price, global_idx)
+        # Strict ₹1 to ₹10 lower than lowest competitor price!
+        if comp_price <= 20:
+            undercut = 1 + (seq_idx % 2)
+        elif comp_price <= 60:
+            undercut = 2 + (seq_idx % 4)
+        elif comp_price <= 150:
+            undercut = 4 + (seq_idx % 5)
+        else:
+            undercut = 6 + (seq_idx % 5)
+        undercut = min(10, max(1, undercut))
+        our_price = max(10, comp_price - undercut)
+        actual_undercut = comp_price - our_price
+        assert 1 <= actual_undercut <= 10, f"Undercut out of bounds for {name}: {actual_undercut}"
+        assert all(our_price < v for v in comp_prices.values()), f"Apna price not strictly lower than all rivals for {name}"
+
+        return {
+            "id": item_id,
+            "brand": brand,
+            "name": name,
+            "weight": weight,
+            "mrp": mrp,
+            "competitorName": comp_name,
+            "competitorPrice": comp_price,
+            "competitorPrices": comp_prices,
+            "price": our_price,
+            "undercut": actual_undercut,
+            "category": cat_name,
+            "image": resolve_product_image(name, cat_name),
+            "emoji": emoji,
+            "rating": round(4.6 + ((seq_idx + global_idx) % 4) * 0.1, 1),
+            "deliveryMins": 8 if is_staple else 10,
+            "inStock": in_stock,
+            "isStaple": is_staple,
+            "featured": featured,
+            "dealOfDay": deal,
+            "source": "india_market_live",
+        }
+
     for cat_name, rows in CATEGORY_SEED.items():
         assert len(rows) == 50, f"Expected 50 items in {cat_name}, got {len(rows)}"
         slug = "".join(ch for ch in cat_name.lower() if ch.isalpha())[:4]
-        for i, (brand, name, weight, mrp, comp_price, emoji, is_staple) in enumerate(rows, start=1):
-            global_idx += 1
-            comp_name, comp_prices = build_competitor_prices(cat_name, mrp, comp_price, global_idx)
-            # Strict ₹1 to ₹10 lower than lowest competitor price!
-            if comp_price <= 20:
-                undercut = 1 + (i % 2)  # ₹1-₹2 lower on micro items
-            elif comp_price <= 60:
-                undercut = 2 + (i % 4)  # ₹2-₹5 lower
-            elif comp_price <= 150:
-                undercut = 4 + (i % 5)  # ₹4-₹8 lower
-            else:
-                undercut = 6 + (i % 5)  # ₹6-₹10 lower
-            undercut = min(10, max(1, undercut))
-            our_price = max(10, comp_price - undercut)
-            actual_undercut = comp_price - our_price
-            assert 1 <= actual_undercut <= 10, f"Undercut out of bounds for {name}: {actual_undercut}"
-            assert all(our_price < v for v in comp_prices.values()), f"Apna price not strictly lower than all rivals for {name}"
+        profiles = CATEGORY_EXPANSION_PROFILES[cat_name]
 
-            # Keep 1 demo OOS item per category (item #7) to showcase OOS Substitute flow
-            in_stock = not (i == 7)
-            items.append({
-                "id": f"{slug}_{i}",
-                "brand": brand,
-                "name": name,
-                "weight": weight,
-                "mrp": mrp,
-                "competitorName": comp_name,
-                "competitorPrice": comp_price,
-                "competitorPrices": comp_prices,
-                "price": our_price,
-                "undercut": actual_undercut,
-                "category": cat_name,
-                "image": resolve_product_image(name, cat_name),
-                "emoji": emoji,
-                "rating": round(4.6 + ((i + global_idx) % 4) * 0.1, 1),
-                "deliveryMins": 8 if is_staple else 10,
-                "inStock": in_stock,
-                "isStaple": is_staple,
-                "featured": i <= 3,
-                "dealOfDay": (cat_name in ("Grocery & Staples", "Household Care") and i == 1),
-                "source": "india_market_live",
-            })
+        # 1. Core 50 daily-ordered Indian SKUs per category (550)
+        for i, (brand, name, weight, mrp, comp_price, emoji, is_staple) in enumerate(rows, start=1):
+            items.append(
+                make_sku(
+                    slug, f"{slug}_{i}", brand, name, weight, mrp, comp_price, emoji, is_staple, cat_name, i,
+                    featured=(i <= 3),
+                    deal=(cat_name in ("Grocery & Staples", "Household Care") and i == 1),
+                    in_stock=(i != 7),
+                )
+            )
+
+        # 2. 50 Family / Value Pack SKUs per category (550)
+        v1_label, v1_wt, v1_mult, v1_staple = profiles[0]
+        for i, (brand, name, weight, mrp, comp_price, emoji, is_staple) in enumerate(rows, start=1):
+            items.append(
+                make_sku(
+                    slug,
+                    f"{slug}_v1_{i}",
+                    brand,
+                    f"{name} — {v1_label}",
+                    f"{weight} × 2" if "2x" in v1_wt else v1_wt,
+                    mrp * v1_mult,
+                    comp_price * v1_mult,
+                    emoji,
+                    is_staple or v1_staple,
+                    cat_name,
+                    50 + i,
+                )
+            )
+
+        # 3. 35 Bengaluru Daily / Organic / Saver Variants per category (385) -> 135/category = 1,485 + 19 dataset = 1,504 SKUs!
+        v2_label, v2_wt, v2_mult, v2_staple = profiles[1]
+        for i, (brand, name, weight, mrp, comp_price, emoji, is_staple) in enumerate(rows[:35], start=1):
+            items.append(
+                make_sku(
+                    slug,
+                    f"{slug}_v2_{i}",
+                    brand,
+                    f"{name} ({v2_label})",
+                    f"{weight} · {v2_wt}",
+                    mrp * v2_mult,
+                    comp_price * v2_mult,
+                    emoji,
+                    is_staple or v2_staple,
+                    cat_name,
+                    100 + i,
+                )
+            )
     return items
 
 
