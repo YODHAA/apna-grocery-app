@@ -1350,10 +1350,7 @@
             </div>
             <button type="button" class="btn-razorpay-link" style="width:100%; border:none; cursor:pointer; font-family:inherit;" id="razorpayLockedModalBtn">
               <span>🔒 Pay Exact ${SmartFee.formatINR(finalPayload.grandTotal)} via Razorpay</span>
-              <span>Locked Checkout →</span>
-            </button>
-            <button type="button" class="btn-outline-green" style="width:100%;" id="razorpayLockedLinkBtn">
-              Open Amount-Locked Razorpay Page (${SmartFee.formatINR(finalPayload.grandTotal)}) ↗
+              <span>Pay Now →</span>
             </button>
             <div id="razorpayStatusNotice" hidden></div>
           </div>
@@ -1828,10 +1825,6 @@
       }
       if (e.target.closest("#razorpayLockedModalBtn")) {
         startLockedRazorpayCheckout("checkout");
-        return;
-      }
-      if (e.target.closest("#razorpayLockedLinkBtn")) {
-        startLockedRazorpayCheckout("payment_link");
         return;
       }
       if (e.target.closest("#confirmOrderBtn")) {
