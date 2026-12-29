@@ -175,6 +175,30 @@ def build_analytics_snapshot():
                 "comment": "Fresh groceries delivered in under 10 minutes with locked exact-amount UPI checkout.",
                 "createdAt": date_str,
             },
+            {
+                "author": "Karthik G.",
+                "city": "HSR Layout, Bengaluru",
+                "stars": 5,
+                "tag": "Fresh Produce",
+                "comment": "Ordered bhindi, cauliflower, tomatoes & Amul milk — arrived crisp in 8 mins and ₹26 cheaper than Zepto.",
+                "createdAt": date_str,
+            },
+            {
+                "author": "Sneha K.",
+                "city": "Jayanagar, Bengaluru",
+                "stars": 5,
+                "tag": "Lowest Prices",
+                "comment": "Love the 7-app price comparison right on every product card. Saved ₹62 on my ₹410 monthly staples basket.",
+                "createdAt": date_str,
+            },
+            {
+                "author": "Vikram S.",
+                "city": "Malleswaram, Bengaluru",
+                "stars": 4,
+                "tag": "Transparent Smart Fees",
+                "comment": "No last-second handling or surge surprises at UPI checkout. Great for family orders.",
+                "createdAt": date_str,
+            },
         ]
 
     price_alerts = sync_meta.get("priceAlerts") or []

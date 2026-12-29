@@ -511,6 +511,30 @@
       tag: "Fast UPI Checkout",
       comment: "Fresh veggies in 9 minutes and locked exact-amount Razorpay UPI checkout. Cleanest grocery app in Bengaluru.",
     },
+    {
+      customerName: "Karthik Gowda",
+      city: "HSR Layout, Bengaluru",
+      avatar: "assets/delivery-partner-indian.jpg",
+      stars: 5,
+      tag: "Fresh Produce",
+      comment: "Ordered bhindi, cauliflower, tomatoes & Amul milk — everything arrived crisp in 8 mins and ₹26 cheaper than Zepto.",
+    },
+    {
+      customerName: "Sneha Kulkarni",
+      city: "Jayanagar, Bengaluru",
+      avatar: "assets/hero-indian-shopper.jpg",
+      stars: 5,
+      tag: "Lowest Prices",
+      comment: "Love the 7-app price comparison right on every product card. Saved ₹62 on my ₹410 monthly staples basket!",
+    },
+    {
+      customerName: "Vikram Shetty",
+      city: "Malleswaram, Bengaluru",
+      avatar: "assets/indian-family-produce.jpg",
+      stars: 4,
+      tag: "Transparent Smart Fees",
+      comment: "No last-second handling or surge surprises at UPI checkout. The ₹399 zero-handling tier is great for family orders.",
+    },
   ];
 
   function renderTestimonialsSection() {
@@ -540,7 +564,7 @@
     }));
 
     for (const d of DEFAULT_TESTIMONIALS) {
-      if (combined.length < 3) combined.push(d);
+      if (combined.length < 6) combined.push(d);
     }
 
     // Keep ALL verified positive feedback in newest-first order inside a 50s auto-scrolling horizontal rail
