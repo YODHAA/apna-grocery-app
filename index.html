@@ -1,50 +1,54 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-IN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Blinkit — Everything delivered in minutes | Smart Fee</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#3D7F5D" />
+  <title>Grocery — India's Lowest-Price Smart Fee Grocery Store</title>
+  <link rel="manifest" href="/manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Top Navigation Header -->
+  <!-- Light Top Navigation Bar (Desktop Web + Compact Mobile App Header) -->
   <header class="header">
     <div class="header-inner">
-      <a href="#" class="brand" id="brandHome" aria-label="Blinkit Home">
-        <span class="brand-blink">blink</span><span class="brand-it">it</span>
+      <a href="#top" class="brand" id="brandHome" aria-label="Grocery Home">
+        <span class="brand-mark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="9" cy="21" r="1.2" fill="#F4B400" stroke="none"></circle>
+            <circle cx="19" cy="21" r="1.2" fill="#F4B400" stroke="none"></circle>
+            <path d="M1 1h4l2.6 12.6a2 2 0 0 0 2 1.6h9.6a2 2 0 0 0 2-1.6L23 6H6" stroke="#3D7F5D"></path>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <strong>Grocery</strong>
+          <small>India · Lowest Price</small>
+        </span>
       </a>
 
-      <div class="location-picker" id="locationPicker">
-        <div class="location-eta">Delivery in <strong id="headerEta">8 minutes</strong></div>
-        <select id="darkstoreSelect" class="location-select" aria-label="Select Blinkit Darkstore"></select>
+      <div class="location-picker">
+        <span class="location-eta">⚡ Delivery in <strong id="headerEta">8 mins</strong></span>
+        <select id="darkstoreSelect" class="location-select" aria-label="Select Indian Darkstore"></select>
       </div>
 
-      <div class="search-wrap">
-        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="11" cy="11" r="8"></circle>
-          <path d="m21 21-4.35-4.35"></path>
-        </svg>
-        <input
-          type="search"
-          id="searchInput"
-          class="search-input"
-          placeholder='Search "milk", "coffee", "banana", "maggi"...'
-          autocomplete="off"
-        />
-      </div>
+      <nav class="desktop-nav" aria-label="Primary Navigation">
+        <button type="button" class="nav-link active" data-view="shop">Home</button>
+        <button type="button" class="nav-link" data-scroll="categoriesSection">Categories</button>
+        <button type="button" class="nav-link" id="openFeeRulesNavBtn">Smart Fee</button>
+        <button type="button" class="nav-link" data-view="simulator">Margin Simulator</button>
+        <button type="button" class="nav-link" id="openOrdersNavBtn">Orders <span class="count-chip" id="ordersCountBadge">0</span></button>
+      </nav>
 
       <div class="header-actions">
-        <button type="button" class="btn-ghost" id="openFeeRulesBtn" title="See transparent Smart Fee breakdown">
-          <span class="dot-live"></span> Smart Fee
+        <button type="button" class="btn-outline-pill" id="openOtpBtn" title="Optional +91 Mobile OTP Login">
+          <img src="assets/delivery-partner-indian.jpg" alt="Profile" class="mini-avatar" />
+          <span id="userProfileLabel">Sign in</span>
         </button>
-        <button type="button" class="btn-ghost" id="openOrdersBtn">
-          Orders <span class="badge-count" id="ordersCountBadge">0</span>
-        </button>
-        <button type="button" class="cart-cta-btn" id="openCartBtn" aria-label="Open Blinkit Cart">
-          <svg class="cart-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <button type="button" class="cart-cta-btn" id="openCartBtn" aria-label="Open Grocery Cart">
+          <svg class="cart-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
             <circle cx="9" cy="21" r="1"></circle>
             <circle cx="20" cy="21" r="1"></circle>
             <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
@@ -55,89 +59,323 @@
         </button>
       </div>
     </div>
+
+    <!-- Search Sub-Bar (Always accessible on Mobile & Desktop) -->
+    <div class="search-subbar">
+      <div class="container search-subbar-inner">
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.35-4.35"></path>
+          </svg>
+          <input
+            type="search"
+            id="searchInput"
+            class="search-input"
+            placeholder='Search "Amul milk", "coriander", "Maggi", "coffee" — guaranteed ₹1–₹10 lower than Zepto/Instamart/Blinkit...'
+            autocomplete="off"
+          />
+        </div>
+        <div class="lowest-price-pill">
+          <span class="lp-dot"></span>
+          <span><strong>Lowest Price Guarantee:</strong> ₹1–₹10 cheaper than Zepto, Instamart, Amazon Fresh &amp; Blinkit</span>
+        </div>
+      </div>
+    </div>
   </header>
 
-  <!-- Live Blinkit Smart Fee Transparency Bar (Visible BEFORE Checkout) -->
-  <section class="smart-fee-strip" aria-label="Blinkit Smart Fee Live Tracker">
+  <!-- Darkstore Price-Shift Alert (Pillar #10: Hyperlocal Price Dispersion Guard) -->
+  <div class="container" id="darkstoreAlertWrap" hidden>
+    <div class="inline-alert-amber" id="darkstoreAlertBox" role="status"></div>
+  </div>
+
+  <!-- VIEW 1: SHOPPING STOREFRONT -->
+  <div id="shopView">
+    <!-- Hero Section (Inspired by Images/ Reference Screens — 100% Light Background + Indian Shopper) -->
+    <section class="hero-section" id="top">
+      <div class="container hero-grid">
+        <div class="hero-left">
+          <div class="hero-badge">
+            <span>🛍️</span> India's Transparent Smart Fee Grocery Store
+          </div>
+          <h1 class="hero-title">
+            Your One-Stop Shop<br />
+            For <span class="text-green">Quality Groceries</span>
+          </h1>
+          <p class="hero-desc">
+            Every SKU priced <strong>₹1–₹10 lower</strong> than Zepto, Swiggy Instamart, Amazon Fresh &amp; Blinkit — with <strong>zero hidden checkout fees</strong>. Know your exact delivery cost in INR before you pay via UPI.
+          </p>
+          <div class="hero-cta-row">
+            <button type="button" class="btn-primary" id="heroShopNowBtn">Shop now</button>
+            <button type="button" class="btn-link-underline" id="heroFeeRulesBtn">See Smart Fee rules</button>
+          </div>
+          <div class="hero-trust-row">
+            <div class="avatar-stack" aria-hidden="true">
+              <img src="assets/hero-indian-shopper.jpg" alt="Indian customer" />
+              <img src="assets/delivery-partner-indian.jpg" alt="Indian customer" />
+              <img src="assets/indian-family-produce.jpg" alt="Indian family" />
+              <span class="avatar-plus">+</span>
+            </div>
+            <div>
+              <div class="trust-rating">★ 4.9+ Rating</div>
+              <div class="trust-sub">Trusted by 50k+ Indian Families</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-right">
+          <div class="hero-ring-outer">
+            <div class="hero-ring-inner">
+              <img src="assets/hero-indian-shopper.jpg" alt="Smiling Indian shopper holding fresh groceries" class="hero-portrait" />
+            </div>
+            <div class="floating-pill fp-left">
+              <span class="fp-icon fp-green">⚡</span>
+              <div>
+                <strong>10-Min Delivery</strong>
+                <span>₹199+ FREE</span>
+              </div>
+            </div>
+            <div class="floating-pill fp-right">
+              <span class="fp-icon fp-blue">🔒</span>
+              <div>
+                <strong>Zero Hidden Fees</strong>
+                <span>Any UPI App</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Pre-Checkout Grocery Smart Fee Transparency Strip (AC #1, #2, #3, #4) -->
+    <section class="smart-fee-section" id="smartFeeSection" aria-label="Grocery Smart Fee Live Tracker">
+      <div class="container">
+        <div class="coss-card smart-fee-card">
+          <div class="smart-fee-top">
+            <div class="smart-fee-headline">
+              <span class="sf-pill">GROCERY SMART FEE</span>
+              <p class="sf-status-text" id="sfStatusText">
+                Upfront INR pricing: orders <strong>₹99+</strong> waive Small Cart Fee (₹20), <strong>₹199+</strong> unlock <strong>FREE Delivery</strong> (₹25), <strong>₹399+</strong> waive Handling (₹5).
+              </p>
+            </div>
+            <div class="smart-fee-controls">
+              <label class="coss-switch" title="Simulate monsoon/peak surge to verify upfront transparency">
+                <input type="checkbox" id="rainSurgeToggle" />
+                <span class="switch-track"></span>
+                <span class="switch-label">Rain Surge (₹15)</span>
+              </label>
+              <button type="button" class="btn-outline-sm" id="togglePreviewDetailsBtn" aria-expanded="false">
+                Fee breakdown ▾
+              </button>
+            </div>
+          </div>
+
+          <div class="sf-progress-wrap">
+            <div class="sf-progress-track">
+              <div class="sf-progress-fill" id="sfProgressFill" style="width: 0%"></div>
+            </div>
+            <div class="sf-milestones" id="sfMilestones"></div>
+          </div>
+
+          <!-- Pre-Checkout Arbitrage Nudge Banner (Pillar #7: Pay Less by Adding More) -->
+          <div class="arbitrage-inline" id="preCheckoutArbitrage" hidden></div>
+
+          <!-- Expandable Pre-Checkout Fee Breakdown -->
+          <div class="sf-preview-drawer" id="sfPreviewDrawer" hidden>
+            <div class="sf-preview-grid" id="sfPreviewGrid"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Featured Categories (Arch-style Cards from Images/ + data-set/grocery_icon.xlsx) -->
+    <section class="section-band-white" id="categoriesSection">
+      <div class="container">
+        <div class="section-header-center">
+          <h2>Featured <span class="text-green">Categories</span></h2>
+          <p class="section-desc">11 Indian grocery categories — every item priced ₹1–₹10 lower than competing apps</p>
+        </div>
+        <div class="category-arch-rail" id="categoryRail"></div>
+
+        <!-- Weekly Smart Fee Offer Banner (Soft Mint #EFF6F1 Card from Images/) -->
+        <div class="weekly-offer-card">
+          <div class="weekly-offer-copy">
+            <span class="offer-eyebrow">Weekly Smart Fee Promise</span>
+            <h3>Best Quality, Healthy and<br /><span class="text-green">Fresh Indian Grocery</span></h3>
+            <p>Beat Zepto, Instamart, Amazon Fresh &amp; Blinkit by ₹1–₹10 on every single SKU, plus save up to ₹50 in Smart Fees on ₹399+ baskets.</p>
+            <div class="offer-actions">
+              <button type="button" class="btn-primary" id="offerUnder100Btn">Shop Under ₹100 Add-Ons</button>
+              <button type="button" class="btn-outline-green" id="offerSimulatorBtn">Open Margin Simulator</button>
+            </div>
+          </div>
+          <div class="weekly-offer-media">
+            <img src="assets/fresh-produce-banner.jpg" alt="Fresh Indian fruits and vegetables" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Product Catalog Section -->
+    <section class="section-band-light" id="catalogSection">
+      <div class="container">
+        <div class="catalog-toolbar">
+          <div>
+            <h2 id="activeCategoryTitle">Featured <span class="text-green">Products</span></h2>
+            <p class="toolbar-sub" id="visibleCountPill">54 items · Lowest Price Guaranteed</p>
+          </div>
+          <div class="toolbar-controls">
+            <button type="button" class="coss-chip" id="under100FilterBtn">Under ₹100 Add-Ons</button>
+            <button type="button" class="coss-chip" id="inStockOnlyBtn">In Stock Only</button>
+            <button type="button" class="coss-chip" id="oosDemoBtn">Show OOS Demo</button>
+            <select id="sortSelect" class="coss-select" aria-label="Sort products">
+              <option value="featured">Sort: Featured</option>
+              <option value="price_asc">Price: Low to High</option>
+              <option value="price_desc">Price: High to Low</option>
+              <option value="undercut_desc">Biggest Price-Match Savings</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="product-grid" id="productGrid" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- Deal Of The Day + Indian Family Smart Deals Countdown (Inspired by Images/) -->
+    <section class="section-band-white">
+      <div class="container">
+        <div class="section-header-center">
+          <h2>Deal <span class="text-green">Of The Day</span></h2>
+          <p class="section-desc">Top-rated Indian staples priced up to ₹10 below Zepto, Amazon Fresh &amp; Blinkit</p>
+        </div>
+        <div class="deal-grid" id="dealOfDayGrid"></div>
+
+        <!-- Indian Family Lifestyle + Smart Fee Countdown Banner -->
+        <div class="countdown-trio">
+          <div class="lifestyle-frame">
+            <img src="assets/indian-family-produce.jpg" alt="Indian family with fresh produce basket" />
+            <div class="lifestyle-caption">Trusted across Bengaluru &amp; Ahmedabad</div>
+          </div>
+          <div class="countdown-center-card">
+            <span class="offer-eyebrow">Limited Time Smart Saver</span>
+            <h3>Fresh <span class="text-green">India Deals</span></h3>
+            <p>Save up to ₹50 in Smart Fees + ₹10/SKU Price Match</p>
+            <div class="countdown-boxes" id="countdownBoxes">
+              <div class="cd-box"><strong id="cdHours">06</strong><span>Hours</span></div>
+              <span class="cd-colon">:</span>
+              <div class="cd-box"><strong id="cdMins">42</strong><span>Minutes</span></div>
+              <span class="cd-colon">:</span>
+              <div class="cd-box"><strong id="cdSecs">18</strong><span>Seconds</span></div>
+            </div>
+            <button type="button" class="btn-primary" id="countdownShopBtn">Grab Deals Now</button>
+          </div>
+          <div class="lifestyle-frame">
+            <img src="assets/hero-indian-shopper.jpg" alt="Indian grocery shopper" />
+            <div class="lifestyle-caption">10-min fresh doorstep delivery</div>
+          </div>
+        </div>
+
+        <!-- 3-Column Trust Strip (From Images/) -->
+        <div class="trust-strip">
+          <div class="trust-item">
+            <div class="trust-icon-box">🚚</div>
+            <div>
+              <strong>Free Delivery above ₹199</strong>
+              <span>Clear 3-tier fees: ₹99 / ₹199 / ₹399</span>
+            </div>
+          </div>
+          <div class="trust-item">
+            <div class="trust-icon-box">📲</div>
+            <div>
+              <strong>Any UPI App via Razorpay</strong>
+              <span>GPay, PhonePe, Paytm, BHIM &amp; COD</span>
+            </div>
+          </div>
+          <div class="trust-item">
+            <div class="trust-icon-box">🇮🇳</div>
+            <div>
+              <strong>24×7 India Support</strong>
+              <span>Price-Lock Guarantee · ₹0 hidden fees</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- VIEW 2: CONTRIBUTION MARGIN & STORE-FORMAT AOV SIMULATOR (Pillars #6 & #8) -->
+  <section id="simulatorView" class="section-band-light" hidden>
     <div class="container">
-      <div class="smart-fee-card" id="smartFeeStripCard">
-        <div class="smart-fee-top">
-          <div class="smart-fee-headline">
-            <span class="sf-pill">BLINKIT SMART FEE</span>
-            <p class="sf-status-text" id="sfStatusText">
-              Know every fee upfront — orders ₹99+ waive Small Cart Fee, ₹199+ unlock FREE Delivery.
-            </p>
+      <div class="sim-header">
+        <div>
+          <span class="sf-pill">PM &amp; STAKEHOLDER SIMULATOR</span>
+          <h2 style="margin-top:8px;">Contribution Margin &amp; <span class="text-green">AOV Simulator</span></h2>
+          <p class="section-desc">Powered by the 8,523-row Indian grocery dataset (28.1% &lt;₹99, 54.7% ₹99–₹198, 10.9× store velocity gap).</p>
+        </div>
+        <button type="button" class="btn-outline-green" id="backToShopBtn">← Back to Storefront</button>
+      </div>
+
+      <div class="sim-grid">
+        <div class="coss-card sim-controls-card">
+          <h3>Configure Smart Fee &amp; Store Parameters</h3>
+
+          <div class="sim-field">
+            <label>Store Format (10.9× Velocity Gap)</label>
+            <div class="segmented-group" id="simStoreFormatGroup">
+              <button type="button" class="seg-btn active" data-format="High-Density Hub">High-Density Hub (₹28 cost)</button>
+              <button type="button" class="seg-btn" data-format="Neighborhood Micro-Store">Micro-Store (₹38 cost)</button>
+            </div>
           </div>
-          <div class="smart-fee-controls">
-            <label class="surge-toggle" title="Simulate Rain / Peak Hour surge to see upfront fee transparency">
-              <input type="checkbox" id="rainSurgeToggle" />
-              <span class="surge-slider"></span>
-              <span class="surge-label">Rain Surge (₹15)</span>
-            </label>
-            <button type="button" class="btn-link-sm" id="togglePreviewDetailsBtn" aria-expanded="false">
-              Fee breakdown ▾
-            </button>
+
+          <div class="sim-field">
+            <label>Indian City Tier (72% volume in Tier 2 &amp; 3)</label>
+            <div class="segmented-group" id="simCityTierGroup">
+              <button type="button" class="seg-btn active" data-tier="All">All India</button>
+              <button type="button" class="seg-btn" data-tier="Tier 1">Tier 1</button>
+              <button type="button" class="seg-btn" data-tier="Tier 2">Tier 2</button>
+              <button type="button" class="seg-btn" data-tier="Tier 3">Tier 3</button>
+            </div>
+          </div>
+
+          <div class="sim-field">
+            <div class="sim-label-row">
+              <label for="simSmallCutoff">Small Cart Fee Cutoff (₹20 below)</label>
+              <strong id="simSmallCutoffVal">₹99</strong>
+            </div>
+            <input type="range" id="simSmallCutoff" min="59" max="149" step="10" value="99" class="coss-range" />
+          </div>
+
+          <div class="sim-field">
+            <div class="sim-label-row">
+              <label for="simFreeCutoff">FREE Delivery Cutoff (₹25 waived)</label>
+              <strong id="simFreeCutoffVal">₹199</strong>
+            </div>
+            <input type="range" id="simFreeCutoff" min="149" max="299" step="10" value="199" class="coss-range" />
+          </div>
+
+          <div class="sim-field">
+            <div class="sim-label-row">
+              <label for="simNudgeLift">Smart Add-On &amp; Arbitrage Upgrade Rate</label>
+              <strong id="simNudgeLiftVal">22%</strong>
+            </div>
+            <input type="range" id="simNudgeLift" min="0" max="45" step="1" value="22" class="coss-range" />
           </div>
         </div>
 
-        <!-- Dynamic Progress Track with Minimum Basket Milestones -->
-        <div class="sf-progress-wrap">
-          <div class="sf-progress-track">
-            <div class="sf-progress-fill" id="sfProgressFill" style="width: 0%"></div>
-          </div>
-          <div class="sf-milestones" id="sfMilestones">
-            <!-- Rendered dynamically by app.js -->
-          </div>
-        </div>
-
-        <!-- Expandable Pre-Checkout Live Fee Preview -->
-        <div class="sf-preview-drawer" id="sfPreviewDrawer" hidden>
-          <div class="sf-preview-grid" id="sfPreviewGrid"></div>
+        <div class="sim-outputs-col">
+          <div class="kpi-grid" id="simKpiGrid"></div>
+          <div class="coss-card" id="simInsightBox"></div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Main Storefront -->
-  <main class="main container">
-    <!-- Category Rail (Powered by data-set/grocery_icon.xlsx) -->
-    <section class="category-section" aria-label="Shop by Category">
-      <div class="section-head">
-        <h2>Shop by category</h2>
-        <span class="section-sub" id="catalogCountLabel">51 essentials ready in 10 mins</span>
-      </div>
-      <div class="category-rail" id="categoryRail"></div>
-    </section>
-
-    <!-- Quick Filter & Sort Bar -->
-    <section class="toolbar">
-      <div class="toolbar-left">
-        <h2 id="activeCategoryTitle">All Products</h2>
-        <span class="pill-subtle" id="visibleCountPill">51 items</span>
-      </div>
-      <div class="toolbar-right">
-        <button type="button" class="filter-chip" id="under100FilterBtn">Under ₹100 (Quick Add-ons)</button>
-        <button type="button" class="filter-chip" id="datasetOnlyBtn">Blinkit Coffee &amp; Tea</button>
-        <select id="sortSelect" class="sort-select" aria-label="Sort products">
-          <option value="featured">Sort: Featured</option>
-          <option value="price_asc">Price: Low to High</option>
-          <option value="price_desc">Price: High to Low</option>
-          <option value="discount_desc">Highest Discount</option>
-        </select>
-      </div>
-    </section>
-
-    <!-- Product Grid -->
-    <section class="product-grid" id="productGrid" aria-live="polite"></section>
-  </main>
-
-  <!-- Sticky Bottom Live Smart Fee & Cart Bar -->
+  <!-- Light Sticky Bottom Cart Bar (Desktop & Tablet — 100% Light Surface!) -->
   <div class="sticky-cart-bar" id="stickyCartBar" hidden>
     <div class="sticky-cart-inner">
       <div class="sticky-left">
         <div class="sticky-totals">
           <span class="sticky-items" id="stickyItemsCount">0 items</span>
-          <span class="sticky-sep">•</span>
+          <span class="sticky-sep">·</span>
           <span class="sticky-breakdown" id="stickyCostBreakdown">Items ₹0 + Fees ₹0</span>
           <span class="sticky-sep">=</span>
           <strong class="sticky-grand" id="stickyGrandTotal">₹0</strong>
@@ -145,49 +383,65 @@
         </div>
         <div class="sticky-nudge" id="stickyNudge"></div>
       </div>
-      <button type="button" class="btn-primary-green" id="stickyOpenCartBtn">
-        View Cart &amp; Checkout →
+      <button type="button" class="btn-primary" id="stickyOpenCartBtn">
+        View Cart &amp; Pay →
       </button>
     </div>
   </div>
 
-  <!-- Cart Slide-Over Drawer -->
+  <!-- Mobile App Fixed Light Bottom Navigation Bar (< 768px PWA Shell) -->
+  <nav class="mobile-bottom-nav" aria-label="Mobile App Navigation">
+    <button type="button" class="mb-item active" data-view="shop">
+      <span class="mb-ico">🏠</span><span>Home</span>
+    </button>
+    <button type="button" class="mb-item" data-scroll="categoriesSection">
+      <span class="mb-ico">🧺</span><span>Categories</span>
+    </button>
+    <button type="button" class="mb-item" id="mobileFeeBtn">
+      <span class="mb-ico">⚡</span><span>Smart Fee</span>
+    </button>
+    <button type="button" class="mb-item" data-view="simulator">
+      <span class="mb-ico">📊</span><span>Margin</span>
+    </button>
+    <button type="button" class="mb-item mb-cart" id="mobileCartBtn">
+      <span class="mb-ico">🛒</span>
+      <span id="mobileCartLabel">Cart</span>
+    </button>
+  </nav>
+
+  <!-- Cart Slide-Over Drawer (Desktop) / Bottom Sheet (Mobile) — 100% Light -->
   <div class="overlay" id="cartOverlay" hidden></div>
-  <aside class="cart-drawer" id="cartDrawer" aria-label="Blinkit Cart" aria-hidden="true">
+  <aside class="cart-drawer" id="cartDrawer" aria-label="Grocery Cart" aria-hidden="true">
     <div class="drawer-header">
       <div>
-        <h3>My Blinkit Cart</h3>
-        <p class="drawer-sub" id="drawerStoreEta">Delivery in 8 minutes</p>
+        <h3>My Grocery Cart</h3>
+        <p class="drawer-sub" id="drawerStoreEta">Delivery in 8 mins</p>
       </div>
       <button type="button" class="icon-close" id="closeCartBtn" aria-label="Close cart">✕</button>
     </div>
-
-    <div class="drawer-body" id="cartDrawerBody">
-      <!-- Dynamic Cart Content -->
-    </div>
-
+    <div class="drawer-body" id="cartDrawerBody"></div>
     <div class="drawer-footer" id="cartDrawerFooter" hidden>
       <div class="footer-price-lock">
-        <span class="lock-icon">🔒</span>
-        <span>Zero hidden charges — <strong id="footerExactTotal">₹0</strong> is your exact final total.</span>
+        <span>🔒</span>
+        <span>Price-Lock Guarantee — <strong id="footerExactTotal">₹0</strong> is your exact final INR total.</span>
       </div>
       <button type="button" class="btn-checkout-full" id="proceedCheckoutBtn">
         <div class="checkout-btn-left">
           <strong id="checkoutBtnTotal">₹0</strong>
           <span>TOTAL (INCL. ALL FEES)</span>
         </div>
-        <span class="checkout-btn-right">Proceed to Checkout →</span>
+        <span class="checkout-btn-right">Checkout &amp; UPI Pay →</span>
       </button>
     </div>
   </aside>
 
-  <!-- Checkout & Order Confirmation Modal -->
+  <!-- Checkout & Dedicated UPI Razorpay Payment Modal (100% Light) -->
   <div class="modal-backdrop" id="checkoutModalBackdrop" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="checkoutModalTitle">
       <div class="modal-header">
         <div>
-          <h3 id="checkoutModalTitle">Blinkit Checkout</h3>
-          <p class="modal-sub" id="checkoutModalSub">Review your complete cost before placing order</p>
+          <h3 id="checkoutModalTitle">Grocery Checkout</h3>
+          <p class="modal-sub" id="checkoutModalSub">Review complete INR cost before UPI payment</p>
         </div>
         <button type="button" class="icon-close" id="closeCheckoutModalBtn" aria-label="Close checkout">✕</button>
       </div>
@@ -195,50 +449,50 @@
     </div>
   </div>
 
-  <!-- Smart Fee Policy Modal -->
+  <!-- Smart Fee Rules Modal -->
   <div class="modal-backdrop" id="feeRulesModalBackdrop" hidden>
     <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="feeRulesTitle">
       <div class="modal-header">
         <div>
-          <h3 id="feeRulesTitle">How Blinkit Smart Fee Works</h3>
-          <p class="modal-sub">100% transparent pricing before you reach checkout</p>
+          <h3 id="feeRulesTitle">How Grocery Smart Fee Works</h3>
+          <p class="modal-sub">100% upfront INR fees — zero checkout surprises</p>
         </div>
         <button type="button" class="icon-close" id="closeFeeRulesBtn" aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
         <div class="rules-list">
           <div class="rule-item">
-            <div class="rule-badge badge-amber">₹20 → FREE at ₹99</div>
+            <span class="rule-badge badge-amber">₹20 → FREE at ₹99</span>
             <h4>Small Cart Fee</h4>
-            <p>Orders under ₹99 include a ₹20 Small Cart Fee to sustain 10-minute darkstore picking. Reach <strong>₹99</strong> and it drops to ₹0 automatically.</p>
+            <p>Orders under ₹99 include a ₹20 Small Cart Fee to sustain 10-minute darkstore picking. Reach <strong>₹99+</strong> to waive it automatically.</p>
           </div>
           <div class="rule-item">
-            <div class="rule-badge badge-green">₹25 → FREE at ₹199</div>
+            <span class="rule-badge badge-green">₹25 → FREE at ₹199</span>
             <h4>Delivery Fee</h4>
-            <p>Standard doorstep delivery is ₹25. Reach a basket of <strong>₹199+</strong> to unlock <strong>FREE Delivery</strong> and save ₹25 instantly.</p>
+            <p>Standard doorstep delivery is ₹25. Reach <strong>₹199+</strong> to unlock <strong>FREE Delivery</strong> and save ₹25 instantly.</p>
           </div>
           <div class="rule-item">
-            <div class="rule-badge badge-emerald">₹5 → FREE at ₹399</div>
+            <span class="rule-badge badge-emerald">₹5 → FREE at ₹399</span>
             <h4>Handling Charge</h4>
-            <p>₹5 covers hygienic packaging &amp; cold-chain handling. Reach <strong>₹399+</strong> to waive handling too — saving <strong>₹50 total</strong> in fees!</p>
+            <p>₹5 covers cold-chain hygienic packaging. Reach <strong>₹399+</strong> to waive handling too — saving <strong>₹50 total</strong> in fees!</p>
           </div>
           <div class="rule-item">
-            <div class="rule-badge badge-blue">Price Lock Guarantee</div>
-            <h4>Zero Checkout Surprises</h4>
-            <p>Every fee is calculated in real time while you shop. The exact total displayed in your cart is cryptographically verified to match your final payment.</p>
+            <span class="rule-badge badge-blue">Lowest Price Guarantee</span>
+            <h4>₹1–₹10 Lower Than Every Competitor</h4>
+            <p>Every SKU is benchmarked against Zepto, Swiggy Instamart, Amazon Fresh &amp; Blinkit and priced ₹1–₹10 lower, with Price-Lock Parity (`₹0 diff`) at UPI checkout.</p>
           </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Past Orders Modal -->
+  <!-- Orders & Lifetime Savings Modal (Backed by Upstash Redis API + localStorage) -->
   <div class="modal-backdrop" id="ordersModalBackdrop" hidden>
     <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="ordersModalTitle">
       <div class="modal-header">
         <div>
-          <h3 id="ordersModalTitle">Your Blinkit Orders</h3>
-          <p class="modal-sub">Verified receipts with Smart Fee savings</p>
+          <h3 id="ordersModalTitle">Your Grocery Orders</h3>
+          <p class="modal-sub" id="ordersStorageSubtitle">Verified INR receipts &amp; cumulative savings</p>
         </div>
         <button type="button" class="icon-close" id="closeOrdersModalBtn" aria-label="Close">✕</button>
       </div>
@@ -246,16 +500,63 @@
     </div>
   </div>
 
-  <!-- Toast Notification -->
+  <!-- Optional Indian Mobile (+91) OTP Login Modal -->
+  <div class="modal-backdrop" id="otpModalBackdrop" hidden>
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="otpModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="otpModalTitle">Sign in with Indian Mobile</h3>
+          <p class="modal-sub">Optional — guest checkout is always available</p>
+        </div>
+        <button type="button" class="icon-close" id="closeOtpModalBtn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="otpModalBody">
+        <div class="otp-form">
+          <label class="sim-field">
+            <span>Your Name</span>
+            <input type="text" id="otpNameInput" class="coss-input" placeholder="e.g. Aarav Sharma" />
+          </label>
+          <label class="sim-field">
+            <span>Indian Mobile Number</span>
+            <div class="phone-input-wrap">
+              <span class="phone-prefix">🇮🇳 +91</span>
+              <input type="tel" id="otpPhoneInput" class="coss-input" maxlength="10" placeholder="9876543210" />
+            </div>
+          </label>
+          <button type="button" class="btn-primary" style="width:100%;" id="otpVerifyBtn">Continue with Instant OTP (Demo)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
+  <!-- Light Soft-Mint Footer (Honoring 100% Light Background Requirement) -->
   <footer class="footer">
-    <div class="container footer-inner">
-      <div class="brand-footer">
-        <span class="brand-blink">blink</span><span class="brand-it">it</span>
-        <span class="footer-tag">Smart Fee — Transparent 10-Minute Delivery</span>
+    <div class="container footer-grid">
+      <div>
+        <div class="brand" style="margin-bottom:8px;">
+          <span class="brand-text"><strong>Grocery</strong> <small>India · Smart Fee</small></span>
+        </div>
+        <p class="footer-note">India's transparent quick-commerce grocery store — ₹1–₹10 lower than Zepto, Instamart, Amazon Fresh &amp; Blinkit, with zero hidden checkout fees.</p>
       </div>
-      <p class="footer-note">Powered by Blinkit darkstore catalog &amp; real-time Smart Fee engine. No hidden checkout fees.</p>
+      <div>
+        <h4>Smart Fee Tiers</h4>
+        <ul class="footer-links">
+          <li>₹99+ — No Small Cart Fee (Save ₹20)</li>
+          <li>₹199+ — FREE Delivery (Save ₹25)</li>
+          <li>₹399+ — Zero Handling (Save ₹50)</li>
+        </ul>
+      </div>
+      <div>
+        <h4>Payments &amp; Support</h4>
+        <ul class="footer-links">
+          <li>Any UPI App via Razorpay</li>
+          <li>Bengaluru · Ahmedabad · Vijayawada</li>
+          <li>Price-Lock Verified · ₹0 Hidden Fees</li>
+        </ul>
+      </div>
     </div>
   </footer>
 

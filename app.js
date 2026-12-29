@@ -1,30 +1,43 @@
 /**
- * Blinkit Storefront & Smart Fee Interactive Application
+ * Grocery — Indian Market Smart Fee Storefront, UPI Razorpay Checkout,
+ * Upstash Redis Order Sync & Contribution Margin Simulator
  */
 (function () {
   "use strict";
 
-  const PRODUCTS = window.BLINKIT_PRODUCTS || [];
-  const CATEGORIES = window.BLINKIT_CATEGORIES || [];
-  const DARKSTORES = window.BLINKIT_DARKSTORES || [];
-  const SmartFee = window.BlinkitSmartFee;
+  const BASE_PRODUCTS = window.GROCERY_PRODUCTS || [];
+  const CATEGORIES = window.GROCERY_CATEGORIES || [];
+  const DARKSTORES = window.GROCERY_DARKSTORES || [];
+  const SmartFee = window.GrocerySmartFee;
+  const RAZORPAY_UPI_URL = SmartFee.SMART_FEE_CONFIG.razorpayUpiLink;
 
-  const STORAGE_CART_KEY = "blinkit_smart_fee_cart_v1";
-  const STORAGE_ORDERS_KEY = "blinkit_smart_fee_orders_v1";
+  const STORAGE_CART_KEY = "grocery_smart_fee_cart_v2";
+  const STORAGE_ORDERS_KEY = "grocery_smart_fee_orders_v2";
+  const STORAGE_USER_KEY = "grocery_user_profile_v1";
 
   const state = {
+    activeView: "shop", // "shop" | "simulator"
     activeCategory: "All",
     searchQuery: "",
     under100Only: false,
-    datasetOnly: false,
+    inStockOnly: false,
+    oosDemoOnly: false,
     sortBy: "featured",
-    selectedStoreId: DARKSTORES[0] ? DARKSTORES[0].id : "default",
+    selectedStoreId: DARKSTORES[0] ? DARKSTORES[0].id : "hub_1",
     rainSurgeActive: false,
     previewOpen: false,
-    paymentMethod: "UPI (Google Pay / PhonePe)",
-    cart: loadJSON(STORAGE_CART_KEY, {}), // { [productId]: qty }
+    paymentMethod: "UPI", // "UPI" | "CARD" | "COD"
+    cart: loadJSON(STORAGE_CART_KEY, {}),
     orders: loadJSON(STORAGE_ORDERS_KEY, []),
-    lastUnlockedIds: new Set(),
+    user: loadJSON(STORAGE_USER_KEY, null),
+    storageMode: "local-fallback",
+    sim: {
+      storeFormat: "High-Density Hub",
+      cityTier: "All",
+      smallCutoff: 99,
+      freeDeliveryCutoff: 199,
+      nudgeLiftPct: 22,
+    },
   };
 
   function loadJSON(key, fallback) {
@@ -40,75 +53,8 @@
     try {
       localStorage.setItem(key, JSON.stringify(val));
     } catch {
-      // Ignore storage quota errors
+      // ignore
     }
-  }
-
-  function getSelectedStore() {
-    return (
-      DARKSTORES.find((s) => s.id === state.selectedStoreId) || {
-        id: "default",
-        name: "Blinkit Super Store",
-        city: "Bengaluru",
-        pincode: "560046",
-        address: "Bengaluru, Karnataka 560046, India",
-        etaMinutes: 8,
-      }
-    );
-  }
-
-  function getCartItems() {
-    const items = [];
-    for (const [id, qty] of Object.entries(state.cart)) {
-      if (qty > 0) {
-        const prod = PRODUCTS.find((p) => p.id === id);
-        if (prod) items.push({ ...prod, qty });
-      }
-    }
-    return items;
-  }
-
-  function getBreakdown() {
-    return SmartFee.calculateSmartFees(getCartItems(), {
-      rainSurgeActive: state.rainSurgeActive,
-    });
-  }
-
-  function showToast(message) {
-    const container = document.getElementById("toastContainer");
-    const el = document.createElement("div");
-    el.className = "toast";
-    el.textContent = message;
-    container.appendChild(el);
-    setTimeout(() => {
-      el.style.opacity = "0";
-      el.style.transition = "opacity 0.25s";
-      setTimeout(() => el.remove(), 260);
-    }, 2600);
-  }
-
-  function updateQuantity(productId, delta) {
-    const prevBreakdown = getBreakdown();
-    const prevUnlocked = new Set(prevBreakdown.unlockedBenefits.map((b) => b.id));
-
-    const current = state.cart[productId] || 0;
-    const next = Math.max(0, current + delta);
-    if (next === 0) {
-      delete state.cart[productId];
-    } else {
-      state.cart[productId] = next;
-    }
-    saveJSON(STORAGE_CART_KEY, state.cart);
-
-    const nextBreakdown = getBreakdown();
-    // Celebrate newly unlocked fee benefits!
-    for (const b of nextBreakdown.unlockedBenefits) {
-      if (!prevUnlocked.has(b.id)) {
-        showToast(`🎉 ${b.benefitLabel}! You saved ₹${b.feeSaved} on fees.`);
-      }
-    }
-
-    renderAll();
   }
 
   function escapeHtml(str) {
@@ -119,14 +65,168 @@
       .replace(/"/g, "&quot;");
   }
 
-  /* ---------------- RENDER: DARKSTORES & HEADER ---------------- */
+  function getSelectedStore() {
+    return (
+      DARKSTORES.find((s) => s.id === state.selectedStoreId) || {
+        id: "hub_1",
+        name: "Grocery Hub Bengaluru",
+        city: "Bengaluru",
+        pincode: "560046",
+        address: "Bengaluru, Karnataka 560046, India",
+        etaMinutes: 8,
+        priceFactor: 1.0,
+        storeFormat: "High-Density Hub",
+      }
+    );
+  }
+
+  // Hyperlocal pricing by darkstore (reflecting real dataset price dispersion!)
+  function getProductsForStore(store) {
+    const factor = store && store.priceFactor ? store.priceFactor : 1.0;
+    return BASE_PRODUCTS.map((p) => {
+      if (factor === 1.0 || p.price < 40) return p;
+      const adjusted = Math.max(10, Math.round(p.price * factor));
+      const compPrice = Math.max(adjusted + 1, p.competitorPrice);
+      return {
+        ...p,
+        price: adjusted,
+        undercut: Math.min(10, Math.max(1, compPrice - adjusted)),
+      };
+    });
+  }
+
+  function getActiveProducts() {
+    return getProductsForStore(getSelectedStore());
+  }
+
+  function getCartItems(storeOverride) {
+    const prods = storeOverride ? getProductsForStore(storeOverride) : getActiveProducts();
+    const items = [];
+    for (const [id, qty] of Object.entries(state.cart)) {
+      if (qty > 0) {
+        const prod = prods.find((p) => p.id === id);
+        if (prod) items.push({ ...prod, qty });
+      }
+    }
+    return items;
+  }
+
+  function getBreakdown(storeOverride) {
+    return SmartFee.calculateSmartFees(getCartItems(storeOverride), {
+      rainSurgeActive: state.rainSurgeActive,
+    });
+  }
+
+  function showToast(msg) {
+    const container = document.getElementById("toastContainer");
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.textContent = msg;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = "0";
+      el.style.transition = "opacity 0.25s";
+      setTimeout(() => el.remove(), 250);
+    }, 2800);
+  }
+
+  /* ---------------- UPSTASH REDIS API SYNC ---------------- */
+  async function syncOrdersFromBackend() {
+    try {
+      const res = await fetch("/api/orders", { method: "GET" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.storage) state.storageMode = data.storage;
+      if (Array.isArray(data.orders) && data.orders.length > 0) {
+        // Merge remote Upstash Redis orders with local orders by orderId
+        const byId = new Map();
+        [...data.orders, ...state.orders].forEach((o) => {
+          if (o && o.orderId && !byId.has(o.orderId)) byId.set(o.orderId, o);
+        });
+        state.orders = Array.from(byId.values()).slice(0, 30);
+        saveJSON(STORAGE_ORDERS_KEY, state.orders);
+        renderHeaderCart(getBreakdown());
+      }
+    } catch {
+      // Static local preview fallback
+    }
+  }
+
+  async function persistOrderToBackend(order) {
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(order),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.storage) state.storageMode = data.storage;
+      }
+    } catch {
+      // Saved in localStorage already
+    }
+  }
+
+  /* ---------------- CART QUANTITY MUTATION ---------------- */
+  function updateQuantity(productId, delta) {
+    const prevBreakdown = getBreakdown();
+    const prevUnlocked = new Set(prevBreakdown.unlockedBenefits.map((b) => b.id));
+
+    const current = state.cart[productId] || 0;
+    const next = Math.max(0, current + delta);
+    if (next === 0) delete state.cart[productId];
+    else state.cart[productId] = next;
+    saveJSON(STORAGE_CART_KEY, state.cart);
+
+    const nextBreakdown = getBreakdown();
+    for (const b of nextBreakdown.unlockedBenefits) {
+      if (!prevUnlocked.has(b.id)) {
+        showToast(`🎉 ${b.benefitLabel}! You saved ${SmartFee.formatINR(b.feeSaved)} on fees.`);
+      }
+    }
+    renderAll();
+  }
+
+  /* ---------------- DARKSTORE SWITCH WITH HYPERLOCAL FEE ALERT (Pillar #10) ---------------- */
+  function handleDarkstoreSwitch(newStoreId) {
+    const oldBreakdown = getBreakdown();
+    state.selectedStoreId = newStoreId;
+    const newStore = getSelectedStore();
+    const newBreakdown = getBreakdown();
+    updateStoreLabels();
+
+    const alertWrap = document.getElementById("darkstoreAlertWrap");
+    const alertBox = document.getElementById("darkstoreAlertBox");
+
+    if (!oldBreakdown.isEmpty && oldBreakdown.grandTotal !== newBreakdown.grandTotal) {
+      const feeDiff = newBreakdown.totalFees - oldBreakdown.totalFees;
+      const itemDiff = newBreakdown.itemTotal - oldBreakdown.itemTotal;
+      alertWrap.hidden = false;
+      alertBox.innerHTML = `
+        <span>
+          📍 Switched to <strong>${escapeHtml(newStore.name)}</strong> (${escapeHtml(newStore.city)}):
+          Hyperlocal SKU prices changed cart items by <strong>${itemDiff >= 0 ? "+" : "−"}${SmartFee.formatINR(Math.abs(itemDiff))}</strong>
+          ${feeDiff !== 0 ? `and Smart Fees by <strong>${feeDiff > 0 ? "+" : "−"}${SmartFee.formatINR(Math.abs(feeDiff))}</strong>` : ""}.
+          New Total: <strong>${SmartFee.formatINR(newBreakdown.grandTotal)}</strong>.
+        </span>
+        <button type="button" class="btn-outline-sm" id="dismissDarkstoreAlert">Got it</button>
+      `;
+      document.getElementById("dismissDarkstoreAlert").addEventListener("click", () => {
+        alertWrap.hidden = true;
+      });
+    } else {
+      alertWrap.hidden = true;
+      showToast(`Switched to ${newStore.name} (${newStore.etaMinutes} mins ETA)`);
+    }
+    renderAll();
+  }
+
+  /* ---------------- RENDER: HEADER, STORE & USER ---------------- */
   function initDarkstoreSelect() {
     const select = document.getElementById("darkstoreSelect");
     select.innerHTML = DARKSTORES.map(
-      (s) =>
-        `<option value="${escapeHtml(s.id)}">${escapeHtml(s.city)} • ${escapeHtml(
-          s.name.replace("Super Store - ", "").replace("Super Store ", "")
-        )} (${escapeHtml(s.pincode)})</option>`
+      (s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.city)} · ${escapeHtml(s.name)} (${escapeHtml(s.pincode)})</option>`
     ).join("");
     select.value = state.selectedStoreId;
     updateStoreLabels();
@@ -134,147 +234,141 @@
 
   function updateStoreLabels() {
     const store = getSelectedStore();
-    document.getElementById("headerEta").textContent = `${store.etaMinutes} minutes`;
-    document.getElementById("drawerStoreEta").textContent = `Delivery in ${store.etaMinutes} mins • ${store.name}`;
+    document.getElementById("headerEta").textContent = `${store.etaMinutes} mins`;
+    document.getElementById("drawerStoreEta").textContent = `Delivery in ${store.etaMinutes} mins · ${store.name}`;
+  }
+
+  function renderUserLabel() {
+    const lbl = document.getElementById("userProfileLabel");
+    lbl.textContent = state.user && state.user.name ? state.user.name.split(" ")[0] : "Sign in";
   }
 
   function renderHeaderCart(breakdown) {
     const summaryEl = document.getElementById("headerCartSummary");
-    const ordersBadge = document.getElementById("ordersCountBadge");
-    ordersBadge.textContent = String(state.orders.length);
+    document.getElementById("ordersCountBadge").textContent = String(state.orders.length);
 
+    const mbCart = document.getElementById("mobileCartLabel");
     if (breakdown.isEmpty) {
       summaryEl.innerHTML = `<span class="cart-cta-title">My Cart</span>`;
+      mbCart.textContent = "Cart";
     } else {
       summaryEl.innerHTML = `
-        <span class="cart-cta-title">${breakdown.totalUnits} ${breakdown.totalUnits === 1 ? "item" : "items"} • ₹${breakdown.grandTotal}</span>
-        <span class="cart-cta-sub">Incl. ₹${breakdown.totalFees} fees${breakdown.feeSavings > 0 ? ` • Saved ₹${breakdown.feeSavings}` : ""}</span>
+        <span class="cart-cta-title">${breakdown.totalUnits} ${breakdown.totalUnits === 1 ? "item" : "items"} · ${SmartFee.formatINR(breakdown.grandTotal)}</span>
+        <span class="cart-cta-sub">Incl. ${SmartFee.formatINR(breakdown.totalFees)} fees${breakdown.feeSavings > 0 ? ` · Saved ${SmartFee.formatINR(breakdown.feeSavings)}` : ""}</span>
       `;
+      mbCart.textContent = `${SmartFee.formatINR(breakdown.grandTotal)}`;
     }
   }
 
-  /* ---------------- RENDER: SMART FEE STRIP (PRE-CHECKOUT) ---------------- */
+  /* ---------------- RENDER: SMART FEE STRIP + ARBITRAGE CALLOUT ---------------- */
   function renderSmartFeeStrip(breakdown) {
     const statusEl = document.getElementById("sfStatusText");
     const fillEl = document.getElementById("sfProgressFill");
     const milestonesEl = document.getElementById("sfMilestones");
     const previewGridEl = document.getElementById("sfPreviewGrid");
+    const arbEl = document.getElementById("preCheckoutArbitrage");
 
     if (breakdown.isEmpty) {
-      statusEl.innerHTML = `Upfront pricing: orders <span class="highlight-green">₹99+</span> waive Small Cart Fee (₹20), <span class="highlight-green">₹199+</span> unlock <span class="highlight-green">FREE Delivery</span> (₹25), <span class="highlight-green">₹399+</span> waive Handling (₹5).`;
+      statusEl.innerHTML = `Upfront INR pricing: <span class="highlight-green">₹99+</span> waives Small Cart Fee (₹20), <span class="highlight-green">₹199+</span> unlocks <span class="highlight-green">FREE Delivery</span> (₹25), <span class="highlight-green">₹399+</span> waives Handling (₹5).`;
     } else if (breakdown.nextTier) {
       const savedNote =
         breakdown.feeSavings > 0
-          ? ` • <span class="highlight-green">Already saving ₹${breakdown.feeSavings} on fees!</span>`
+          ? ` · <span class="highlight-green">Saving ${SmartFee.formatINR(breakdown.feeSavings)} on fees!</span>`
           : "";
-      statusEl.innerHTML = `Basket: <strong>₹${breakdown.itemTotal}</strong> (Fees: <strong>₹${breakdown.totalFees}</strong> → Total <strong>₹${breakdown.grandTotal}</strong>) — Add <span class="highlight-amber">₹${breakdown.amountToNextTier}</span> more to unlock <span class="highlight-green">${escapeHtml(
-        breakdown.nextTier.shortLabel
-      )} (save ₹${breakdown.nextTier.feeSaved})</span>${savedNote}`;
+      statusEl.innerHTML = `Items: <strong>${SmartFee.formatINR(breakdown.itemTotal)}</strong> + Fees: <strong>${SmartFee.formatINR(breakdown.totalFees)}</strong> = <strong>${SmartFee.formatINR(breakdown.grandTotal)}</strong> — Add <span class="highlight-amber">${SmartFee.formatINR(breakdown.amountToNextTier)}</span> to unlock <span class="highlight-green">${escapeHtml(breakdown.nextTier.shortLabel)} (save ${SmartFee.formatINR(breakdown.nextTier.feeSaved)})</span>${savedNote}`;
     } else {
-      statusEl.innerHTML = `🎉 <span class="highlight-green">All Blinkit Smart Fee benefits unlocked!</span> You're saving <span class="highlight-green">₹${breakdown.feeSavings}</span> in fees${
-        breakdown.productSavings > 0 ? ` + ₹${breakdown.productSavings} on MRP` : ""
-      } — Complete Total: <strong>₹${breakdown.grandTotal}</strong>`;
+      statusEl.innerHTML = `🎉 <span class="highlight-green">All 3 Smart Fee tiers unlocked!</span> Saving <span class="highlight-green">${SmartFee.formatINR(breakdown.feeSavings)}</span> in fees + <span class="highlight-green">${SmartFee.formatINR(breakdown.competitorSavings)}</span> price-match — Total: <strong>${SmartFee.formatINR(breakdown.grandTotal)}</strong>`;
     }
 
     fillEl.style.width = `${breakdown.progressPercent}%`;
 
     milestonesEl.innerHTML = breakdown.milestones
-      .map((m) => {
-        if (m.unlocked) {
-          return `
-            <div class="milestone-chip unlocked">
-              <span class="milestone-left">✓ ${escapeHtml(m.shortLabel)}</span>
-              <span class="milestone-right">Saved ₹${m.feeSaved}</span>
-            </div>
-          `;
-        }
-        return `
-          <div class="milestone-chip">
-            <span class="milestone-left">₹${m.minBasket} • ${escapeHtml(m.shortLabel)}</span>
-            <span class="milestone-right">${
-              breakdown.isEmpty ? `Save ₹${m.feeSaved}` : `₹${m.remaining} away`
-            }</span>
-          </div>
-        `;
-      })
+      .map((m) =>
+        m.unlocked
+          ? `<div class="milestone-chip unlocked"><span class="milestone-left">✓ ${escapeHtml(m.shortLabel)}</span><span class="milestone-right">Saved ${SmartFee.formatINR(m.feeSaved)}</span></div>`
+          : `<div class="milestone-chip"><span class="milestone-left">${SmartFee.formatINR(m.minBasket)} · ${escapeHtml(m.shortLabel)}</span><span class="milestone-right">${breakdown.isEmpty ? `Save ${SmartFee.formatINR(m.feeSaved)}` : `${SmartFee.formatINR(m.remaining)} away`}</span></div>`
+      )
       .join("");
 
-    // Render expandable pre-checkout fee preview
+    // Pillar #7: Pre-Checkout "Pay Less by Adding More" Arbitrage Banner
+    const addons = SmartFee.getSmartAddOnSuggestions(getActiveProducts(), state.cart, breakdown, {
+      rainSurgeActive: state.rainSurgeActive,
+    });
+    const arbItem = addons.find((a) => a.isArbitrage);
+    if (arbItem) {
+      arbEl.hidden = false;
+      arbEl.innerHTML = `
+        <span>✨ <strong>Smart Arbitrage:</strong> Add <strong>${escapeHtml(arbItem.name)} (${SmartFee.formatINR(arbItem.price)})</strong> to unlock ${escapeHtml(breakdown.nextTier.shortLabel)} — your Grand Total drops from <strong>${SmartFee.formatINR(breakdown.grandTotal)} → ${SmartFee.formatINR(arbItem.newGrandTotal)}</strong> (<strong>Pay ${SmartFee.formatINR(arbItem.netSavingsByAdding)} LESS!</strong>)</span>
+        <button type="button" class="addon-add-btn" data-action="inc" data-id="${escapeHtml(arbItem.id)}">+ Add &amp; Save ${SmartFee.formatINR(arbItem.netSavingsByAdding)}</button>
+      `;
+    } else {
+      arbEl.hidden = true;
+    }
+
+    // Expandable Pre-Checkout Fee Preview
     const previewFees = breakdown.isEmpty
       ? [
           { label: "Delivery Fee", amount: 25, waived: false, tip: "FREE on orders ₹199+" },
           { label: "Handling Charge", amount: 5, waived: false, tip: "FREE on orders ₹399+" },
           { label: "Small Cart Fee", amount: 20, waived: false, tip: "Waived on orders ₹99+" },
-          ...(state.rainSurgeActive
-            ? [{ label: "Rain / High-Demand Surge", amount: 15, waived: false, tip: "100% goes to delivery partner" }]
-            : []),
+          ...(state.rainSurgeActive ? [{ label: "Rain / Peak Surge", amount: 15, waived: false, tip: "100% goes to delivery partner" }] : []),
         ]
       : breakdown.fees;
 
     previewGridEl.innerHTML = previewFees
       .map((f) => {
         const rightHtml = f.waived
-          ? `<span class="fee-strike">₹${f.baseAmount}</span><span class="fee-free">FREE</span>`
-          : `<span>₹${f.amount}</span>`;
+          ? `<span class="fee-strike">${SmartFee.formatINR(f.baseAmount)}</span><span class="fee-free">FREE</span>`
+          : `<span>${SmartFee.formatINR(f.amount)}</span>`;
         return `
           <div class="preview-fee-box">
-            <div class="preview-fee-head">
-              <span>${escapeHtml(f.label)}</span>
-              <span>${rightHtml}</span>
-            </div>
-            <p class="preview-fee-desc">${escapeHtml(f.waived ? `Unlocked! Saved ₹${f.saved}` : f.tip)}</p>
+            <div class="preview-fee-head"><span>${escapeHtml(f.label)}</span><span>${rightHtml}</span></div>
+            <p class="preview-fee-desc">${escapeHtml(f.waived ? `Unlocked! Saved ${SmartFee.formatINR(f.saved)}` : f.tip)}</p>
           </div>
         `;
       })
       .join("");
   }
 
-  /* ---------------- RENDER: CATEGORIES & PRODUCTS ---------------- */
+  /* ---------------- RENDER: CATEGORIES, PRODUCTS & DEALS ---------------- */
   function renderCategories() {
     const rail = document.getElementById("categoryRail");
     const allCard = `
-      <button type="button" class="cat-card ${state.activeCategory === "All" ? "active" : ""}" data-cat="All">
-        <div class="cat-icon-wrap">🛒</div>
-        <span class="cat-name">All Items</span>
+      <button type="button" class="cat-arch ${state.activeCategory === "All" ? "active" : ""}" data-cat="All">
+        <div class="cat-circle">🛒</div>
+        <span class="cat-arch-name">All Items</span>
       </button>
     `;
-    const catCards = CATEGORIES.map(
+    const cards = CATEGORIES.map(
       (c) => `
-      <button type="button" class="cat-card ${state.activeCategory === c.name ? "active" : ""}" data-cat="${escapeHtml(c.name)}">
-        <div class="cat-icon-wrap">
-          <img src="${escapeHtml(c.icon)}" alt="${escapeHtml(c.name)}" loading="lazy" onerror="this.style.display='none'; this.parentElement.textContent='🛍️';" />
+      <button type="button" class="cat-arch ${state.activeCategory === c.name ? "active" : ""}" data-cat="${escapeHtml(c.name)}">
+        <div class="cat-circle">
+          <img src="${escapeHtml(c.icon)}" alt="${escapeHtml(c.name)}" loading="lazy" onerror="this.remove(); this.parentElement.textContent='🛍️';" />
         </div>
-        <span class="cat-name">${escapeHtml(c.name)}</span>
+        <span class="cat-arch-name">${escapeHtml(c.name)}</span>
       </button>
     `
     ).join("");
-    rail.innerHTML = allCard + catCards;
+    rail.innerHTML = allCard + cards;
   }
 
   function getFilteredProducts() {
     const q = state.searchQuery.trim().toLowerCase();
-    let list = PRODUCTS.filter((p) => {
+    let list = getActiveProducts().filter((p) => {
       if (state.activeCategory !== "All" && p.category !== state.activeCategory) return false;
       if (state.under100Only && p.price >= 100) return false;
-      if (state.datasetOnly && p.source !== "blinkit_dataset") return false;
+      if (state.inStockOnly && !p.inStock) return false;
+      if (state.oosDemoOnly && p.inStock) return false;
       if (q) {
-        const hay = `${p.name} ${p.brand} ${p.category} ${p.weight}`.toLowerCase();
+        const hay = `${p.name} ${p.brand} ${p.category} ${p.weight} ${p.competitorName}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
 
-    if (state.sortBy === "price_asc") {
-      list = [...list].sort((a, b) => a.price - b.price);
-    } else if (state.sortBy === "price_desc") {
-      list = [...list].sort((a, b) => b.price - a.price);
-    } else if (state.sortBy === "discount_desc") {
-      list = [...list].sort((a, b) => {
-        const da = a.mrp > a.price ? (a.mrp - a.price) / a.mrp : 0;
-        const db = b.mrp > b.price ? (b.mrp - b.price) / b.mrp : 0;
-        return db - da;
-      });
-    }
+    if (state.sortBy === "price_asc") list = [...list].sort((a, b) => a.price - b.price);
+    else if (state.sortBy === "price_desc") list = [...list].sort((a, b) => b.price - a.price);
+    else if (state.sortBy === "undercut_desc") list = [...list].sort((a, b) => b.undercut - a.undercut);
     return list;
   }
 
@@ -282,16 +376,18 @@
     const grid = document.getElementById("productGrid");
     const list = getFilteredProducts();
 
-    document.getElementById("activeCategoryTitle").textContent =
-      state.activeCategory === "All" ? "All Blinkit Essentials" : state.activeCategory;
-    document.getElementById("visibleCountPill").textContent = `${list.length} items`;
+    document.getElementById("activeCategoryTitle").innerHTML =
+      state.activeCategory === "All"
+        ? `Featured <span class="text-green">Products</span>`
+        : `${escapeHtml(state.activeCategory)} <span class="text-green">Essentials</span>`;
+    document.getElementById("visibleCountPill").textContent = `${list.length} items · Lowest Price Guaranteed (₹1–₹10 lower)`;
 
     if (list.length === 0) {
       grid.innerHTML = `
-        <div class="empty-cart" style="grid-column: 1 / -1; background:#fff; border-radius:12px; border:1px solid #e5e7eb;">
+        <div class="empty-cart" style="grid-column:1/-1; background:#fff; border:1px solid var(--border); border-radius:16px;">
           <div class="empty-emoji">🔍</div>
-          <h4>No matching Blinkit products found</h4>
-          <p>Try clearing your search or switching categories.</p>
+          <h4>No matching Grocery products</h4>
+          <p>Try clearing filters or searching another Indian essential.</p>
         </div>
       `;
       return;
@@ -305,28 +401,39 @@
           ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" onerror="this.remove(); this.parentElement.innerHTML='<span class=product-emoji>${p.emoji || "🛒"}</span>';" />`
           : `<span class="product-emoji">${p.emoji || "🛒"}</span>`;
 
-        const actionHtml =
-          qty > 0
-            ? `
-              <div class="qty-stepper" data-id="${escapeHtml(p.id)}">
-                <button type="button" class="qty-btn" data-action="dec" data-id="${escapeHtml(p.id)}" aria-label="Decrease quantity">−</button>
-                <span class="qty-val">${qty}</span>
-                <button type="button" class="qty-btn" data-action="inc" data-id="${escapeHtml(p.id)}" aria-label="Increase quantity">+</button>
-              </div>
-            `
-            : `<button type="button" class="btn-add" data-action="inc" data-id="${escapeHtml(p.id)}">ADD</button>`;
+        let actionHtml = "";
+        if (!p.inStock) {
+          actionHtml = `<button type="button" class="btn-sub-oos" data-oos-cat="${escapeHtml(p.category)}">In-Stock Similar</button>`;
+        } else if (qty > 0) {
+          actionHtml = `
+            <div class="qty-stepper">
+              <button type="button" class="qty-btn" data-action="dec" data-id="${escapeHtml(p.id)}" aria-label="Decrease">−</button>
+              <span class="qty-val">${qty}</span>
+              <button type="button" class="qty-btn" data-action="inc" data-id="${escapeHtml(p.id)}" aria-label="Increase">+</button>
+            </div>
+          `;
+        } else {
+          actionHtml = `<button type="button" class="btn-add" data-action="inc" data-id="${escapeHtml(p.id)}">🛍️ Add</button>`;
+        }
 
         return `
-          <article class="product-card" data-product-id="${escapeHtml(p.id)}">
-            ${discountPct >= 5 ? `<span class="discount-tag">${discountPct}% OFF</span>` : ""}
-            <div class="product-img-box">${mediaHtml}</div>
-            <span class="eta-pill">⚡ ${p.deliveryMins || 10} MINS</span>
+          <article class="product-card ${p.inStock ? "" : "is-oos"}">
+            <div class="product-img-box">
+              ${!p.inStock ? `<span class="oos-tag">Out of Stock</span>` : discountPct >= 5 ? `<span class="discount-tag">${discountPct}% OFF</span>` : ""}
+              <button type="button" class="wish-btn" aria-label="Save item">♡</button>
+              ${mediaHtml}
+            </div>
+            <div class="product-meta-row">
+              <span class="product-cat-label">${escapeHtml(p.category.split("&")[0].trim())}</span>
+              <span class="product-rating"><span class="star-gold">★</span> ${p.rating}</span>
+            </div>
             <h3 class="product-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</h3>
-            <div class="product-weight">${escapeHtml(p.weight)}</div>
+            <div class="product-weight">${escapeHtml(p.weight)} · ⚡ ${p.deliveryMins} mins</div>
+            <div class="price-match-badge">↓ ₹${p.undercut} lower than ${escapeHtml(p.competitorName)} (₹${p.competitorPrice})</div>
             <div class="product-bottom">
               <div class="price-col">
-                <span class="price-now">₹${p.price}</span>
-                ${p.mrp > p.price ? `<span class="price-mrp">₹${p.mrp}</span>` : ""}
+                <span class="price-now">${SmartFee.formatINR(p.price)}</span>
+                ${p.mrp > p.price ? `<span class="price-mrp">${SmartFee.formatINR(p.mrp)}</span>` : ""}
               </div>
               ${actionHtml}
             </div>
@@ -336,7 +443,42 @@
       .join("");
   }
 
-  /* ---------------- RENDER: STICKY BOTTOM BAR ---------------- */
+  function renderDealOfDay() {
+    const grid = document.getElementById("dealOfDayGrid");
+    const deals = getActiveProducts().filter((p) => p.dealOfDay && p.inStock).slice(0, 2);
+    grid.innerHTML = deals
+      .map((p) => {
+        const qty = state.cart[p.id] || 0;
+        const media = p.image
+          ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" onerror="this.remove(); this.parentElement.innerHTML='<span class=product-emoji>${p.emoji}</span>';" />`
+          : `<span class="product-emoji">${p.emoji}</span>`;
+        return `
+          <div class="deal-card">
+            <div class="deal-img-wrap">
+              <span class="discount-tag">Save ₹${p.undercut} vs ${escapeHtml(p.competitorName)}</span>
+              ${media}
+            </div>
+            <div>
+              <div class="product-cat-label" style="font-size:12px;">${escapeHtml(p.category)}</div>
+              <h3 style="font-size:16px; font-weight:800; margin:4px 0;">${escapeHtml(p.name)}</h3>
+              <div style="font-size:12.5px; color:var(--muted-foreground); margin-bottom:6px;">${escapeHtml(p.weight)} · <span class="star-gold">★</span> ${p.rating}</div>
+              <div class="price-col" style="margin-bottom:10px;">
+                <span class="price-now">${SmartFee.formatINR(p.price)}</span>
+                <span class="price-mrp">${SmartFee.formatINR(p.mrp)}</span>
+              </div>
+              ${
+                qty > 0
+                  ? `<div class="qty-stepper"><button type="button" class="qty-btn" data-action="dec" data-id="${escapeHtml(p.id)}">−</button><span class="qty-val">${qty}</span><button type="button" class="qty-btn" data-action="inc" data-id="${escapeHtml(p.id)}">+</button></div>`
+                  : `<button type="button" class="btn-add" data-action="inc" data-id="${escapeHtml(p.id)}">🛍️ Add to Cart</button>`
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  /* ---------------- RENDER: STICKY BAR & CART DRAWER ---------------- */
   function renderStickyBar(breakdown) {
     const bar = document.getElementById("stickyCartBar");
     if (breakdown.isEmpty) {
@@ -344,56 +486,45 @@
       return;
     }
     bar.hidden = false;
-    document.getElementById("stickyItemsCount").textContent = `${breakdown.totalUnits} ${
-      breakdown.totalUnits === 1 ? "item" : "items"
-    }`;
-    document.getElementById(
-      "stickyCostBreakdown"
-    ).textContent = `Items ₹${breakdown.itemTotal} + Fees ₹${breakdown.totalFees}`;
-    document.getElementById("stickyGrandTotal").textContent = `₹${breakdown.grandTotal}`;
+    document.getElementById("stickyItemsCount").textContent = `${breakdown.totalUnits} ${breakdown.totalUnits === 1 ? "item" : "items"}`;
+    document.getElementById("stickyCostBreakdown").textContent = `Items ${SmartFee.formatINR(breakdown.itemTotal)} + Fees ${SmartFee.formatINR(breakdown.totalFees)}`;
+    document.getElementById("stickyGrandTotal").textContent = SmartFee.formatINR(breakdown.grandTotal);
 
     const savedPill = document.getElementById("stickySavedPill");
     if (breakdown.totalSavings > 0) {
       savedPill.hidden = false;
-      savedPill.textContent = `Saving ₹${breakdown.totalSavings}`;
+      savedPill.textContent = `Saving ${SmartFee.formatINR(breakdown.totalSavings)}`;
     } else {
       savedPill.hidden = true;
     }
 
-    const nudgeEl = document.getElementById("stickyNudge");
-    if (breakdown.nextTier) {
-      nudgeEl.textContent = `Add ₹${breakdown.amountToNextTier} more to unlock ${breakdown.nextTier.shortLabel} (save ₹${breakdown.nextTier.feeSaved})`;
-    } else {
-      nudgeEl.textContent = `All Smart Fee benefits unlocked! ₹${breakdown.feeSavings} saved on fees.`;
-    }
+    document.getElementById("stickyNudge").textContent = breakdown.nextTier
+      ? `Add ${SmartFee.formatINR(breakdown.amountToNextTier)} more to unlock ${breakdown.nextTier.shortLabel} (save ${SmartFee.formatINR(breakdown.nextTier.feeSaved)})`
+      : `All Smart Fee tiers unlocked! Saving ${SmartFee.formatINR(breakdown.feeSavings)} in fees.`;
   }
 
-  /* ---------------- RENDER: BILL DETAILS (SHARED BY CART & CHECKOUT) ---------------- */
-  function buildBillDetailsHtml(breakdown, contextLabel) {
+  function buildBillDetailsHtml(breakdown, label) {
     const feeRows = breakdown.fees
       .map((f) => {
-        const valueHtml = f.waived
-          ? `<span class="fee-strike">₹${f.baseAmount}</span><span class="fee-free">FREE</span>`
-          : `<strong>₹${f.amount}</strong>`;
-
-        let subNote = f.reason;
-        let noteClass = "";
+        const val = f.waived
+          ? `<span class="fee-strike">${SmartFee.formatINR(f.baseAmount)}</span><span class="fee-free">FREE</span>`
+          : `<strong>${SmartFee.formatINR(f.amount)}</strong>`;
+        let note = f.reason;
+        let cls = "";
         if (f.waived) {
-          subNote = `Saved ₹${f.saved} (min. basket ₹${f.waiveAt} met)`;
-          noteClass = "saved";
+          note = `Saved ${SmartFee.formatINR(f.saved)} (min. ${SmartFee.formatINR(f.waiveAt)} met)`;
+          cls = "saved";
         } else if (f.waiveAt) {
-          const away = Math.max(0, f.waiveAt - breakdown.itemTotal);
-          subNote = `Add ₹${away} more (min. ₹${f.waiveAt}) to waive ₹${f.baseAmount}`;
-          noteClass = "nudge";
+          note = `Add ${SmartFee.formatINR(Math.max(0, f.waiveAt - breakdown.itemTotal))} more (min. ${SmartFee.formatINR(f.waiveAt)}) to waive ${SmartFee.formatINR(f.baseAmount)}`;
+          cls = "nudge";
         }
-
         return `
           <div class="bill-row">
             <div class="bill-label-wrap">
-              <span class="bill-label-line">${escapeHtml(f.label)}</span>
-              <span class="bill-sub-note ${noteClass}">${escapeHtml(subNote)}</span>
+              <span>${escapeHtml(f.label)}</span>
+              <span class="bill-sub-note ${cls}">${escapeHtml(note)}</span>
             </div>
-            <div>${valueHtml}</div>
+            <div>${val}</div>
           </div>
         `;
       })
@@ -402,42 +533,29 @@
     return `
       <div class="drawer-card">
         <div class="bill-title">
-          <span>Bill Details ${contextLabel ? `(${escapeHtml(contextLabel)})` : ""}</span>
-          <span class="pill-subtle">All fees shown</span>
+          <span>Bill Details ${label ? `(${escapeHtml(label)})` : ""}</span>
+          <span class="addons-tag" style="background:var(--primary-soft); color:var(--primary);">INR · All Fees Shown</span>
         </div>
-
         <div class="bill-row">
           <div class="bill-label-wrap">
-            <span>Items Total (${breakdown.totalUnits} ${breakdown.totalUnits === 1 ? "unit" : "units"})</span>
-            ${
-              breakdown.productSavings > 0
-                ? `<span class="bill-sub-note saved">MRP discount saved ₹${breakdown.productSavings}</span>`
-                : ""
-            }
+            <span>Items Total (${breakdown.totalUnits} units)</span>
+            ${breakdown.competitorSavings > 0 ? `<span class="bill-sub-note saved">₹${breakdown.competitorSavings} cheaper than Zepto/Instamart/Blinkit</span>` : ""}
           </div>
           <div>
-            ${
-              breakdown.mrpTotal > breakdown.itemTotal
-                ? `<span class="fee-strike">₹${breakdown.mrpTotal}</span>`
-                : ""
-            }
-            <strong>₹${breakdown.itemTotal}</strong>
+            ${breakdown.mrpTotal > breakdown.itemTotal ? `<span class="fee-strike">${SmartFee.formatINR(breakdown.mrpTotal)}</span>` : ""}
+            <strong>${SmartFee.formatINR(breakdown.itemTotal)}</strong>
           </div>
         </div>
-
         ${feeRows}
-
         <div class="bill-divider"></div>
-
         <div class="bill-grand">
-          <span>Grand Total</span>
-          <span data-testid="grand-total">₹${breakdown.grandTotal}</span>
+          <span>Grand Total (INR)</span>
+          <span>${SmartFee.formatINR(breakdown.grandTotal)}</span>
         </div>
       </div>
     `;
   }
 
-  /* ---------------- RENDER: CART DRAWER ---------------- */
   function renderCartDrawer(breakdown) {
     const body = document.getElementById("cartDrawerBody");
     const footer = document.getElementById("cartDrawerFooter");
@@ -447,120 +565,92 @@
       body.innerHTML = `
         <div class="empty-cart">
           <div class="empty-emoji">🛒</div>
-          <h4>Your Blinkit cart is empty</h4>
-          <p>Add groceries to see live Smart Fee savings &amp; exact delivery cost upfront.</p>
+          <h4>Your Grocery cart is empty</h4>
+          <p>Add Indian essentials priced ₹1–₹10 lower than competitors to see live Smart Fee savings.</p>
         </div>
       `;
       return;
     }
 
     footer.hidden = false;
-    document.getElementById("footerExactTotal").textContent = `₹${breakdown.grandTotal}`;
-    document.getElementById("checkoutBtnTotal").textContent = `₹${breakdown.grandTotal}`;
+    document.getElementById("footerExactTotal").textContent = SmartFee.formatINR(breakdown.grandTotal);
+    document.getElementById("checkoutBtnTotal").textContent = SmartFee.formatINR(breakdown.grandTotal);
 
-    const items = getCartItems();
-
-    // 1. Savings Celebration Banner (AC #4)
-    let savingsHtml = "";
-    if (breakdown.totalSavings > 0) {
-      const parts = [];
-      if (breakdown.feeSavings > 0) parts.push(`₹${breakdown.feeSavings} on Smart Fees`);
-      if (breakdown.productSavings > 0) parts.push(`₹${breakdown.productSavings} on MRP`);
-      savingsHtml = `
-        <div class="savings-banner">
-          <div>
-            <strong>You are saving ₹${breakdown.totalSavings} on this order!</strong>
-            <p>${escapeHtml(parts.join(" + "))}</p>
+    const savingsHtml =
+      breakdown.totalSavings > 0
+        ? `
+          <div class="savings-banner">
+            <div>
+              <strong>You're saving ${SmartFee.formatINR(breakdown.totalSavings)} on this order!</strong>
+              <p>${SmartFee.formatINR(breakdown.feeSavings)} Smart Fees + ${SmartFee.formatINR(breakdown.productSavings)} MRP (incl. ${SmartFee.formatINR(breakdown.competitorSavings)} price-match)</p>
+            </div>
+            <span class="savings-amount-badge">−${SmartFee.formatINR(breakdown.totalSavings)}</span>
           </div>
-          <span class="savings-amount-badge">−₹${breakdown.totalSavings}</span>
-        </div>
-      `;
-    }
+        `
+        : "";
 
-    // 2. Smart Fee Milestone Progress Card (AC #2 & #3)
     const nextNudge = breakdown.nextTier
-      ? `Add <strong>₹${breakdown.amountToNextTier}</strong> more (min. ₹${breakdown.nextTier.minBasket}) to unlock <strong>${escapeHtml(
-          breakdown.nextTier.shortLabel
-        )}</strong> &amp; save <strong>₹${breakdown.nextTier.feeSaved}</strong>!`
-      : `🎉 Maximum Smart Fee tier unlocked — <strong>₹${breakdown.feeSavings}</strong> saved on fees!`;
+      ? `Add <strong>${SmartFee.formatINR(breakdown.amountToNextTier)}</strong> more (min. ${SmartFee.formatINR(breakdown.nextTier.minBasket)}) to unlock <strong>${escapeHtml(breakdown.nextTier.shortLabel)}</strong> &amp; save <strong>${SmartFee.formatINR(breakdown.nextTier.feeSaved)}</strong>!`
+      : `🎉 All 3 Smart Fee tiers unlocked — <strong>${SmartFee.formatINR(breakdown.feeSavings)}</strong> saved on fees!`;
 
-    const progressCardHtml = `
+    const progressHtml = `
       <div class="drawer-card">
         <div style="font-size:13px; margin-bottom:8px;">${nextNudge}</div>
-        <div class="sf-progress-track">
-          <div class="sf-progress-fill" style="width:${breakdown.progressPercent}%"></div>
-        </div>
-        <div style="display:flex; justify-content:space-between; margin-top:8px; font-size:11px; font-weight:700; color:#6b7280;">
-          ${breakdown.milestones
-            .map(
-              (m) =>
-                `<span style="color:${m.unlocked ? "#0c831f" : "#6b7280"}">${
-                  m.unlocked ? "✓" : "•"
-                } ₹${m.minBasket}</span>`
-            )
-            .join("")}
+        <div class="sf-progress-track"><div class="sf-progress-fill" style="width:${breakdown.progressPercent}%"></div></div>
+        <div style="display:flex; justify-content:space-between; margin-top:8px; font-size:11px; font-weight:700;">
+          ${breakdown.milestones.map((m) => `<span style="color:${m.unlocked ? "var(--primary)" : "var(--subtle-ink)"}">${m.unlocked ? "✓" : "•"} ${SmartFee.formatINR(m.minBasket)}</span>`).join("")}
         </div>
       </div>
     `;
 
-    // 3. Smart Add-on Suggestions (helps customers cross next threshold easily)
-    const addons = SmartFee.getSmartAddOnSuggestions(PRODUCTS, state.cart, breakdown);
-    let addonsHtml = "";
-    if (addons.length > 0 && breakdown.nextTier) {
-      addonsHtml = `
-        <div class="drawer-card">
-          <div class="addons-head">
-            <h4>Quick add-ons to save ₹${breakdown.nextTier.feeSaved}</h4>
-            <span class="addons-tag">₹${breakdown.amountToNextTier} to ${escapeHtml(breakdown.nextTier.shortLabel)}</span>
+    // Staple-First, Stock-Safe Smart Add-ons + Arbitrage Badge
+    const addons = SmartFee.getSmartAddOnSuggestions(getActiveProducts(), state.cart, breakdown, {
+      rainSurgeActive: state.rainSurgeActive,
+    });
+    const addonsHtml =
+      addons.length > 0 && breakdown.nextTier
+        ? `
+          <div class="drawer-card">
+            <div class="addons-head">
+              <h4>Stock-Safe Staple Add-Ons</h4>
+              <span class="addons-tag">${SmartFee.formatINR(breakdown.amountToNextTier)} to ${escapeHtml(breakdown.nextTier.shortLabel)}</span>
+            </div>
+            <div class="addons-grid">
+              ${addons
+                .map((a) => {
+                  const tag = a.isArbitrage
+                    ? `<span class="addon-arb-badge">✨ Pay ${SmartFee.formatINR(a.netSavingsByAdding)} LESS total!</span>`
+                    : a.unlocksNextTier
+                    ? `<span class="addon-arb-badge">✓ Unlocks ${escapeHtml(breakdown.nextTier.shortLabel)}</span>`
+                    : `<span style="font-size:10.5px; color:var(--muted-foreground);">★ ${a.rating} · ${escapeHtml(a.weight)}</span>`;
+                  return `
+                    <div class="addon-item ${a.isArbitrage ? "is-arbitrage" : ""}">
+                      <div class="addon-top"><span>${a.emoji || "🛒"}</span><span class="addon-name">${escapeHtml(a.name)}</span></div>
+                      ${tag}
+                      <div class="addon-bottom">
+                        <strong style="font-size:12.5px;">${SmartFee.formatINR(a.price)}</strong>
+                        <button type="button" class="addon-add-btn" data-action="inc" data-id="${escapeHtml(a.id)}">+ Add</button>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join("")}
+            </div>
           </div>
-          <div class="addons-grid">
-            ${addons
-              .map(
-                (a) => `
-              <div class="addon-item">
-                <div class="addon-top">
-                  <span>${a.emoji || "🛒"}</span>
-                  <span class="addon-name">${escapeHtml(a.name)}</span>
-                </div>
-                ${
-                  a.unlocksNextTier
-                    ? `<span class="addon-unlock-badge">✓ Unlocks ${escapeHtml(breakdown.nextTier.shortLabel)}</span>`
-                    : `<span class="addon-unlock-badge" style="color:#6b7280;">${escapeHtml(a.weight)}</span>`
-                }
-                <div class="addon-bottom">
-                  <strong style="font-size:12.5px;">₹${a.price}</strong>
-                  <button type="button" class="addon-add-btn" data-action="inc" data-id="${escapeHtml(a.id)}">+ ADD</button>
-                </div>
-              </div>
-            `
-              )
-              .join("")}
-          </div>
-        </div>
-      `;
-    }
+        `
+        : "";
 
-    // 4. Cart Items List
-    const itemsListHtml = `
+    const itemsHtml = `
       <div class="drawer-card">
-        ${items
+        ${getCartItems()
           .map(
             (it) => `
           <div class="cart-item-row">
-            <div class="cart-thumb">
-              ${
-                it.image
-                  ? `<img src="${escapeHtml(it.image)}" alt="${escapeHtml(it.name)}" onerror="this.remove(); this.parentElement.textContent='${it.emoji || "🛒"}';" />`
-                  : `<span>${it.emoji || "🛒"}</span>`
-              }
-            </div>
+            <div class="cart-thumb">${it.image ? `<img src="${escapeHtml(it.image)}" alt="${escapeHtml(it.name)}" onerror="this.remove(); this.parentElement.textContent='${it.emoji}';" />` : `<span>${it.emoji}</span>`}</div>
             <div class="cart-item-info">
               <div class="cart-item-name">${escapeHtml(it.name)}</div>
-              <div class="cart-item-meta">${escapeHtml(it.weight)}</div>
-              <div class="cart-item-price">
-                ₹${it.price * it.qty}
-                ${it.mrp > it.price ? `<span class="cart-item-mrp">₹${it.mrp * it.qty}</span>` : ""}
-              </div>
+              <div class="cart-item-meta">${escapeHtml(it.weight)} · ↓ ₹${it.undercut} vs ${escapeHtml(it.competitorName)}</div>
+              <div class="cart-item-price">${SmartFee.formatINR(it.price * it.qty)}${it.mrp > it.price ? `<span class="cart-item-mrp">${SmartFee.formatINR(it.mrp * it.qty)}</span>` : ""}</div>
             </div>
             <div class="qty-stepper">
               <button type="button" class="qty-btn" data-action="dec" data-id="${escapeHtml(it.id)}">−</button>
@@ -574,222 +664,305 @@
       </div>
     `;
 
-    // 5. Complete Bill Details
-    const billHtml = buildBillDetailsHtml(breakdown, "Live");
-
-    body.innerHTML = savingsHtml + progressCardHtml + addonsHtml + itemsListHtml + billHtml;
+    body.innerHTML = savingsHtml + progressHtml + addonsHtml + itemsHtml + buildBillDetailsHtml(breakdown, "Live");
   }
 
-  /* ---------------- CHECKOUT MODAL & PARITY VERIFICATION (AC #5) ---------------- */
+  /* ---------------- CHECKOUT + DEDICATED UPI RAZORPAY PAYMENT PAGE ---------------- */
   function openCheckoutModal() {
-    const displayedBreakdown = getBreakdown();
-    if (displayedBreakdown.isEmpty) return;
+    const displayed = getBreakdown();
+    if (displayed.isEmpty) return;
 
-    // Recompute freshly for checkout payload and verify 100% parity
-    const checkoutPayload = SmartFee.calculateSmartFees(getCartItems(), {
+    const finalPayload = SmartFee.calculateSmartFees(getCartItems(), {
       rainSurgeActive: state.rainSurgeActive,
     });
-    const parity = SmartFee.verifyCheckoutParity(displayedBreakdown, checkoutPayload);
+    const parity = SmartFee.verifyCheckoutParity(displayed, finalPayload);
     const store = getSelectedStore();
 
-    const modalTitle = document.getElementById("checkoutModalTitle");
-    const modalSub = document.getElementById("checkoutModalSub");
-    const modalBody = document.getElementById("checkoutModalBody");
+    document.getElementById("checkoutModalTitle").textContent = "Grocery Checkout & UPI Payment";
+    document.getElementById("checkoutModalSub").textContent = `Delivering in ${store.etaMinutes} mins from ${store.name}`;
 
-    modalTitle.textContent = "Blinkit Checkout";
-    modalSub.textContent = `Delivering in ${store.etaMinutes} mins from ${store.name}`;
+    const paymentSectionHtml =
+      state.paymentMethod === "UPI"
+        ? `
+          <div class="upi-pay-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <strong style="font-size:14px;">Pay via Any Indian UPI App (Razorpay)</strong>
+              <span class="rule-badge badge-green">Instant · Zero Extra Fee</span>
+            </div>
+            <div class="upi-apps-row">
+              <span class="upi-app-chip">Google Pay</span>
+              <span class="upi-app-chip">PhonePe</span>
+              <span class="upi-app-chip">Paytm</span>
+              <span class="upi-app-chip">BHIM UPI</span>
+              <span class="upi-app-chip">Amazon Pay</span>
+            </div>
+            <a href="${RAZORPAY_UPI_URL}" target="_blank" rel="noopener noreferrer" class="btn-razorpay-link" id="razorpayPayNowLink">
+              <span>Pay ${SmartFee.formatINR(finalPayload.grandTotal)} securely via Razorpay UPI</span>
+              <span>Open UPI Link ↗</span>
+            </a>
+            <button type="button" class="btn-outline-green" style="width:100%;" id="confirmOrderBtn">
+              ✓ I've Completed UPI Payment — Generate Receipt
+            </button>
+          </div>
+        `
+        : `
+          <button type="button" class="btn-checkout-full" id="confirmOrderBtn">
+            <div class="checkout-btn-left">
+              <strong>${SmartFee.formatINR(finalPayload.grandTotal)}</strong>
+              <span>EXACT INR AMOUNT (${state.paymentMethod === "COD" ? "CASH ON DELIVERY" : "CARD / RUPAY"})</span>
+            </div>
+            <span class="checkout-btn-right">Place Order on Grocery →</span>
+          </button>
+        `;
 
-    const paymentOptions = [
-      "UPI (Google Pay / PhonePe)",
-      "Credit / Debit Card",
-      "Cash on Delivery",
-    ];
-
-    modalBody.innerHTML = `
-      <div class="parity-box" data-parity-matched="${parity.matched}">
+    document.getElementById("checkoutModalBody").innerHTML = `
+      <div class="parity-box">
         <div>
-          <strong>✓ Price Lock Verified — Exact Match</strong>
-          <div>Displayed Cart Total (<strong>₹${parity.displayedGrandTotal}</strong>) matches Final Checkout Payable (<strong>₹${parity.finalGrandTotal}</strong>). Zero hidden fees.</div>
+          <strong>✓ Price-Lock Verified — Exact INR Match</strong>
+          <div>Displayed Cart Total (<strong>${SmartFee.formatINR(parity.displayedGrandTotal)}</strong>) === Final Payable (<strong>${SmartFee.formatINR(parity.finalGrandTotal)}</strong>). Zero hidden fees.</div>
         </div>
         <span class="savings-amount-badge">₹0 diff</span>
       </div>
 
-      <div class="drawer-card">
-        <div style="font-size:12px; font-weight:700; color:#6b7280; margin-bottom:4px;">DELIVERING TO</div>
-        <div style="font-size:13.5px; font-weight:700;">${escapeHtml(store.address)}</div>
-        <div style="font-size:12px; color:#0c831f; font-weight:600; margin-top:2px;">⚡ Fulfilled by ${escapeHtml(store.name)} (${store.etaMinutes} mins)</div>
+      <div class="delivery-partner-card">
+        <img src="assets/delivery-partner-indian.jpg" alt="Rajesh K., Grocery Delivery Partner" />
+        <div>
+          <strong style="font-size:13.5px;">Rajesh K. · Your Grocery Partner</strong>
+          <div style="font-size:12px; color:var(--muted-foreground);">⚡ ${store.etaMinutes} mins from ${escapeHtml(store.name)} (${escapeHtml(store.pincode)})</div>
+        </div>
       </div>
 
-      ${buildBillDetailsHtml(checkoutPayload, "Final Checkout")}
+      ${buildBillDetailsHtml(finalPayload, "Final Checkout")}
 
       <div>
-        <div style="font-size:13px; font-weight:800; margin-bottom:8px;">Select Payment Method</div>
-        <div class="payment-methods" id="paymentMethodsGroup">
-          ${paymentOptions
-            .map(
-              (opt) => `
-            <button type="button" class="pay-option ${state.paymentMethod === opt ? "selected" : ""}" data-pay="${escapeHtml(opt)}">
-              ${escapeHtml(opt)}
-            </button>
-          `
-            )
-            .join("")}
+        <div style="font-size:13px; font-weight:800; margin-bottom:8px;">Choose Payment Method</div>
+        <div class="payment-methods">
+          <button type="button" class="pay-option ${state.paymentMethod === "UPI" ? "selected" : ""}" data-pay="UPI">📲 Any UPI App (Razorpay)</button>
+          <button type="button" class="pay-option ${state.paymentMethod === "CARD" ? "selected" : ""}" data-pay="CARD">💳 RuPay / Card</button>
+          <button type="button" class="pay-option ${state.paymentMethod === "COD" ? "selected" : ""}" data-pay="COD">💵 Cash on Delivery</button>
         </div>
       </div>
 
-      <button type="button" class="btn-checkout-full" id="placeOrderFinalBtn" data-expected-total="${checkoutPayload.grandTotal}">
-        <div class="checkout-btn-left">
-          <strong>₹${checkoutPayload.grandTotal}</strong>
-          <span>EXACT AMOUNT TO PAY</span>
-        </div>
-        <span class="checkout-btn-right">Place Order on Blinkit →</span>
-      </button>
+      ${paymentSectionHtml}
     `;
 
     document.getElementById("checkoutModalBackdrop").hidden = false;
   }
 
-  function handlePlaceOrder() {
-    const preOrderBreakdown = getBreakdown();
-    if (preOrderBreakdown.isEmpty) return;
-
+  async function completeOrder() {
+    const displayed = getBreakdown();
+    if (displayed.isEmpty) return;
     const finalPayload = SmartFee.calculateSmartFees(getCartItems(), {
       rainSurgeActive: state.rainSurgeActive,
     });
-    const parity = SmartFee.verifyCheckoutParity(preOrderBreakdown, finalPayload);
+    const parity = SmartFee.verifyCheckoutParity(displayed, finalPayload);
     if (!parity.matched) {
-      showToast("Price changed during checkout. Refreshing your bill.");
+      showToast("Cart updated — refreshing your exact INR total.");
       openCheckoutModal();
       return;
     }
 
     const store = getSelectedStore();
     const order = {
-      orderId: "BLK-" + Math.floor(100000 + Math.random() * 900000),
-      placedAt: new Date().toLocaleString(),
+      orderId: "GRC-" + Math.floor(100000 + Math.random() * 900000),
+      placedAt: new Date().toLocaleString("en-IN"),
+      customerName: state.user && state.user.name ? state.user.name : "Guest Shopper",
       storeName: store.name,
+      city: store.city,
       etaMinutes: store.etaMinutes,
-      paymentMethod: state.paymentMethod,
+      paymentMethod: state.paymentMethod === "UPI" ? "UPI (Razorpay)" : state.paymentMethod === "CARD" ? "RuPay / Card" : "Cash on Delivery",
       items: getCartItems(),
       breakdown: finalPayload,
     };
 
     state.orders.unshift(order);
     saveJSON(STORAGE_ORDERS_KEY, state.orders);
+    persistOrderToBackend(order);
 
-    // Clear cart
     state.cart = {};
     saveJSON(STORAGE_CART_KEY, state.cart);
     closeCartDrawer();
     renderAll();
 
-    // Show Order Confirmed receipt inside checkout modal
     document.getElementById("checkoutModalTitle").textContent = "Order Confirmed!";
-    document.getElementById("checkoutModalSub").textContent = `Order ${order.orderId} • Arriving in ${order.etaMinutes} minutes`;
+    document.getElementById("checkoutModalSub").textContent = `${order.orderId} · Arriving in ${order.etaMinutes} mins`;
     document.getElementById("checkoutModalBody").innerHTML = `
       <div class="order-confirmed-box">
         <div class="confirmed-check">✓</div>
-        <h3 style="font-size:20px; font-weight:900;">Thank you for ordering with Blinkit!</h3>
-        <p style="font-size:13px; color:#4b5563; margin-top:4px;">
-          Charged exact amount <strong>₹${order.breakdown.grandTotal}</strong> via ${escapeHtml(order.paymentMethod)}.
+        <h3 style="font-size:20px; font-weight:800;">Thank you for ordering with Grocery!</h3>
+        <p style="font-size:13px; color:var(--muted-foreground); margin-top:4px;">
+          Exact amount <strong>${SmartFee.formatINR(order.breakdown.grandTotal)}</strong> confirmed via ${escapeHtml(order.paymentMethod)}.
         </p>
-        ${
-          order.breakdown.totalSavings > 0
-            ? `<div class="savings-banner" style="margin-top:14px; text-align:left;">
-                 <div>
-                   <strong>Total Saved: ₹${order.breakdown.totalSavings}</strong>
-                   <p>₹${order.breakdown.feeSavings} saved in Smart Fees + ₹${order.breakdown.productSavings} saved on MRP</p>
-                 </div>
-                 <span class="savings-amount-badge">SAVED</span>
-               </div>`
-            : ""
-        }
       </div>
-
-      ${buildBillDetailsHtml(order.breakdown, "Paid Receipt")}
-
-      <button type="button" class="btn-primary-green" style="width:100%;" id="continueShoppingBtn">
-        Continue Shopping on Blinkit
-      </button>
+      <div class="delivery-partner-card">
+        <img src="assets/delivery-partner-indian.jpg" alt="Rajesh K." />
+        <div>
+          <strong style="font-size:13.5px;">Rajesh K. is picking your fresh groceries</strong>
+          <div style="font-size:12px; color:var(--primary); font-weight:700;">Arriving in ${order.etaMinutes} mins · ${escapeHtml(order.storeName)}</div>
+        </div>
+      </div>
+      ${
+        order.breakdown.totalSavings > 0
+          ? `<div class="savings-banner"><div><strong>Total Saved: ${SmartFee.formatINR(order.breakdown.totalSavings)}</strong><p>${SmartFee.formatINR(order.breakdown.feeSavings)} Smart Fees + ${SmartFee.formatINR(order.breakdown.productSavings)} MRP (incl. ${SmartFee.formatINR(order.breakdown.competitorSavings)} price-match)</p></div><span class="savings-amount-badge">SAVED</span></div>`
+          : ""
+      }
+      ${buildBillDetailsHtml(order.breakdown, "Digital INR Receipt")}
+      <button type="button" class="btn-primary" style="width:100%;" id="doneReceiptBtn">Continue Shopping on Grocery</button>
     `;
 
-    document.getElementById("continueShoppingBtn").addEventListener("click", () => {
+    document.getElementById("doneReceiptBtn").addEventListener("click", () => {
       document.getElementById("checkoutModalBackdrop").hidden = true;
     });
   }
 
+  /* ---------------- RENDER: ORDERS & LIFETIME SAVINGS ---------------- */
   function renderOrdersModal() {
     const body = document.getElementById("ordersModalBody");
+    const sub = document.getElementById("ordersStorageSubtitle");
+    sub.textContent =
+      state.storageMode === "upstash-redis"
+        ? "Synced with Upstash Redis · Verified INR receipts"
+        : "Verified INR receipts & cumulative savings";
+
     if (state.orders.length === 0) {
-      body.innerHTML = `
-        <div class="empty-cart">
-          <div class="empty-emoji">📦</div>
-          <h4>No Blinkit orders yet</h4>
-          <p>Place an order to see your verified Smart Fee receipt here.</p>
-        </div>
-      `;
+      body.innerHTML = `<div class="empty-cart"><div class="empty-emoji">📦</div><h4>No Grocery orders yet</h4><p>Place an order to track your verified INR receipts and lifetime Smart Fee savings.</p></div>`;
       return;
     }
 
-    body.innerHTML = state.orders
-      .map(
-        (o) => `
-      <div class="rule-item">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <strong>${escapeHtml(o.orderId)}</strong>
-          <span class="rule-badge badge-green">Paid ₹${o.breakdown.grandTotal}</span>
+    const lifetimeSaved = state.orders.reduce((s, o) => s + (o.breakdown ? o.breakdown.totalSavings : 0), 0);
+    const lifetimeBanner = `
+      <div class="savings-banner">
+        <div>
+          <strong>Lifetime Grocery Savings</strong>
+          <p>Across ${state.orders.length} verified Indian orders</p>
         </div>
-        <p style="margin-top:4px;">${escapeHtml(o.placedAt)} • ${escapeHtml(o.storeName)}</p>
-        <p style="margin-top:4px; font-size:12px;">
-          ${o.breakdown.totalUnits} items (₹${o.breakdown.itemTotal}) + Fees ₹${o.breakdown.totalFees}
-          ${o.breakdown.totalSavings > 0 ? ` • <strong style="color:#0c831f;">Saved ₹${o.breakdown.totalSavings}</strong>` : ""}
-        </p>
+        <span class="savings-amount-badge">${SmartFee.formatINR(lifetimeSaved)}</span>
       </div>
-    `
-      )
-      .join("");
+    `;
+
+    body.innerHTML =
+      lifetimeBanner +
+      state.orders
+        .map(
+          (o) => `
+        <div class="rule-item">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>${escapeHtml(o.orderId)}</strong>
+            <span class="rule-badge badge-green">Paid ${SmartFee.formatINR(o.breakdown.grandTotal)}</span>
+          </div>
+          <p style="margin-top:4px;">${escapeHtml(o.placedAt)} · ${escapeHtml(o.storeName)} · ${escapeHtml(o.paymentMethod)}</p>
+          <p style="margin-top:3px; font-size:12px;">
+            ${o.breakdown.totalUnits} items (${SmartFee.formatINR(o.breakdown.itemTotal)}) + Fees ${SmartFee.formatINR(o.breakdown.totalFees)}
+            ${o.breakdown.totalSavings > 0 ? ` · <strong style="color:var(--primary);">Saved ${SmartFee.formatINR(o.breakdown.totalSavings)}</strong>` : ""}
+          </p>
+        </div>
+      `
+        )
+        .join("");
   }
 
-  /* ---------------- DRAWER & MODAL HELPERS ---------------- */
+  /* ---------------- RENDER: CONTRIBUTION MARGIN SIMULATOR ---------------- */
+  function renderSimulator() {
+    const res = SmartFee.simulateMarginImpact(state.sim);
+    document.getElementById("simSmallCutoffVal").textContent = SmartFee.formatINR(state.sim.smallCutoff);
+    document.getElementById("simFreeCutoffVal").textContent = SmartFee.formatINR(state.sim.freeDeliveryCutoff);
+    document.getElementById("simNudgeLiftVal").textContent = `${state.sim.nudgeLiftPct}%`;
+
+    document.getElementById("simKpiGrid").innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label">Projected Average Order Value</div>
+        <div class="kpi-value">${SmartFee.formatINR(res.projectedAov)}</div>
+        <div class="kpi-sub">${res.aovDelta >= 0 ? "+" : "−"}${SmartFee.formatINR(Math.abs(res.aovDelta))} vs ₹${res.baselineAov} baseline</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Net Contribution Margin / Order</div>
+        <div class="kpi-value" style="color:${res.marginHealthy ? "var(--primary)" : "var(--destructive)"}">₹${res.netContribution}</div>
+        <div class="kpi-sub">${res.marginHealthy ? "✓ Healthy positive margin" : "⚠ Tighten cutoff or cost"}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Expected Conversion Lift (&lt;₹199)</div>
+        <div class="kpi-value">+${res.conversionLiftPct}%</div>
+        <div class="kpi-sub">${res.upgradedPct}% of mid-baskets upgraded</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Avg Fee Revenue vs Delivery Cost</div>
+        <div class="kpi-value">₹${res.avgFeeRevenue}</div>
+        <div class="kpi-sub">vs ₹${res.deliveryCost} picking &amp; delivery</div>
+      </div>
+    `;
+
+    document.getElementById("simInsightBox").innerHTML = `
+      <div style="padding:16px;">
+        <strong style="font-size:14px;">Dataset Insight (${escapeHtml(state.sim.storeFormat)} · ${escapeHtml(state.sim.cityTier)})</strong>
+        <p style="font-size:13px; color:var(--muted-foreground); margin-top:6px;">
+          At 22% gross margin (₹${res.grossMarginRupees}/order) + ₹${res.avgFeeRevenue} avg Smart Fee revenue minus ₹${res.deliveryCost} fulfillment cost,
+          net contribution is <strong>₹${res.netContribution}/order</strong>. Keeping Small Cart Fee at ₹${state.sim.smallCutoff} protects micro-baskets while 1-click staple add-ons lift ₹180–₹199 cliff carts into FREE Delivery.
+        </p>
+      </div>
+    `;
+  }
+
+  /* ---------------- VIEW SWITCHING & DRAWERS ---------------- */
+  function switchView(view) {
+    state.activeView = view;
+    document.getElementById("shopView").hidden = view !== "shop";
+    document.getElementById("simulatorView").hidden = view !== "simulator";
+    document.querySelectorAll("[data-view]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.view === view);
+    });
+    if (view === "simulator") renderSimulator();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   function openCartDrawer() {
     document.getElementById("cartOverlay").hidden = false;
-    const drawer = document.getElementById("cartDrawer");
-    drawer.classList.add("open");
-    drawer.setAttribute("aria-hidden", "false");
+    const d = document.getElementById("cartDrawer");
+    d.classList.add("open");
+    d.setAttribute("aria-hidden", "false");
   }
 
   function closeCartDrawer() {
     document.getElementById("cartOverlay").hidden = true;
-    const drawer = document.getElementById("cartDrawer");
-    drawer.classList.remove("open");
-    drawer.setAttribute("aria-hidden", "true");
+    const d = document.getElementById("cartDrawer");
+    d.classList.remove("open");
+    d.setAttribute("aria-hidden", "true");
+  }
+
+  function startCountdown() {
+    let remaining = 6 * 3600 + 42 * 60 + 18;
+    setInterval(() => {
+      remaining = remaining > 0 ? remaining - 1 : 6 * 3600;
+      const h = String(Math.floor(remaining / 3600)).padStart(2, "0");
+      const m = String(Math.floor((remaining % 3600) / 60)).padStart(2, "0");
+      const s = String(remaining % 60).padStart(2, "0");
+      document.getElementById("cdHours").textContent = h;
+      document.getElementById("cdMins").textContent = m;
+      document.getElementById("cdSecs").textContent = s;
+    }, 1000);
   }
 
   function renderAll() {
     const breakdown = getBreakdown();
+    renderUserLabel();
     renderHeaderCart(breakdown);
     renderSmartFeeStrip(breakdown);
     renderCategories();
     renderProducts();
+    renderDealOfDay();
     renderStickyBar(breakdown);
     renderCartDrawer(breakdown);
   }
 
   /* ---------------- EVENT WIRING ---------------- */
   function bindEvents() {
-    document.getElementById("darkstoreSelect").addEventListener("change", (e) => {
-      state.selectedStoreId = e.target.value;
-      updateStoreLabels();
-      showToast(`Switched Blinkit store to ${getSelectedStore().name}`);
-    });
-
+    document.getElementById("darkstoreSelect").addEventListener("change", (e) => handleDarkstoreSwitch(e.target.value));
     document.getElementById("searchInput").addEventListener("input", (e) => {
       state.searchQuery = e.target.value;
       renderProducts();
     });
 
     document.getElementById("categoryRail").addEventListener("click", (e) => {
-      const btn = e.target.closest(".cat-card");
+      const btn = e.target.closest(".cat-arch");
       if (!btn) return;
       state.activeCategory = btn.dataset.cat;
       renderCategories();
@@ -802,9 +975,23 @@
       renderProducts();
     });
 
-    document.getElementById("datasetOnlyBtn").addEventListener("click", (e) => {
-      state.datasetOnly = !state.datasetOnly;
-      e.currentTarget.classList.toggle("active", state.datasetOnly);
+    document.getElementById("inStockOnlyBtn").addEventListener("click", (e) => {
+      state.inStockOnly = !state.inStockOnly;
+      if (state.inStockOnly) {
+        state.oosDemoOnly = false;
+        document.getElementById("oosDemoBtn").classList.remove("active");
+      }
+      e.currentTarget.classList.toggle("active", state.inStockOnly);
+      renderProducts();
+    });
+
+    document.getElementById("oosDemoBtn").addEventListener("click", (e) => {
+      state.oosDemoOnly = !state.oosDemoOnly;
+      if (state.oosDemoOnly) {
+        state.inStockOnly = false;
+        document.getElementById("inStockOnlyBtn").classList.remove("active");
+      }
+      e.currentTarget.classList.toggle("active", state.oosDemoOnly);
       renderProducts();
     });
 
@@ -815,11 +1002,7 @@
 
     document.getElementById("rainSurgeToggle").addEventListener("change", (e) => {
       state.rainSurgeActive = e.target.checked;
-      showToast(
-        state.rainSurgeActive
-          ? "Rain Surge (₹15) enabled — shown upfront across Cart & Checkout."
-          : "Rain Surge cleared — standard Blinkit Smart Fees restored."
-      );
+      showToast(state.rainSurgeActive ? "Rain Surge (₹15) active — shown upfront everywhere." : "Rain Surge cleared.");
       renderAll();
     });
 
@@ -830,52 +1013,91 @@
       e.currentTarget.textContent = state.previewOpen ? "Hide breakdown ▴" : "Fee breakdown ▾";
     });
 
-    // Delegate add/increment/decrement clicks from product grid & cart drawer
+    // Global delegated clicks
     document.body.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-action][data-id]");
-      if (!btn) return;
-      const id = btn.dataset.id;
-      const action = btn.dataset.action;
-      if (action === "inc") updateQuantity(id, 1);
-      if (action === "dec") updateQuantity(id, -1);
+      const act = e.target.closest("[data-action][data-id]");
+      if (act) {
+        updateQuantity(act.dataset.id, act.dataset.action === "inc" ? 1 : -1);
+        return;
+      }
+
+      const oosBtn = e.target.closest("[data-oos-cat]");
+      if (oosBtn) {
+        state.activeCategory = oosBtn.dataset.oosCat;
+        state.oosDemoOnly = false;
+        state.inStockOnly = true;
+        document.getElementById("oosDemoBtn").classList.remove("active");
+        document.getElementById("inStockOnlyBtn").classList.add("active");
+        renderCategories();
+        renderProducts();
+        showToast(`Showing in-stock ${oosBtn.dataset.oosCat} substitutes!`);
+        return;
+      }
+
+      const viewBtn = e.target.closest("[data-view]");
+      if (viewBtn) {
+        switchView(viewBtn.dataset.view);
+        return;
+      }
+
+      const scrollBtn = e.target.closest("[data-scroll]");
+      if (scrollBtn) {
+        switchView("shop");
+        const target = document.getElementById(scrollBtn.dataset.scroll);
+        if (target) target.scrollIntoView({ behavior: "smooth" });
+      }
     });
 
-    // Cart Drawer controls
+    // Hero & Offer buttons
+    document.getElementById("heroShopNowBtn").addEventListener("click", () => {
+      document.getElementById("catalogSection").scrollIntoView({ behavior: "smooth" });
+    });
+    document.getElementById("countdownShopBtn").addEventListener("click", () => {
+      document.getElementById("catalogSection").scrollIntoView({ behavior: "smooth" });
+    });
+    document.getElementById("offerUnder100Btn").addEventListener("click", () => {
+      state.under100Only = true;
+      document.getElementById("under100FilterBtn").classList.add("active");
+      renderProducts();
+      document.getElementById("catalogSection").scrollIntoView({ behavior: "smooth" });
+    });
+    document.getElementById("offerSimulatorBtn").addEventListener("click", () => switchView("simulator"));
+    document.getElementById("backToShopBtn").addEventListener("click", () => switchView("shop"));
+
+    // Cart Drawer
     document.getElementById("openCartBtn").addEventListener("click", openCartDrawer);
     document.getElementById("stickyOpenCartBtn").addEventListener("click", openCartDrawer);
+    document.getElementById("mobileCartBtn").addEventListener("click", openCartDrawer);
     document.getElementById("closeCartBtn").addEventListener("click", closeCartDrawer);
     document.getElementById("cartOverlay").addEventListener("click", closeCartDrawer);
 
-    // Checkout Modal controls
+    // Checkout Modal
     document.getElementById("proceedCheckoutBtn").addEventListener("click", openCheckoutModal);
     document.getElementById("closeCheckoutModalBtn").addEventListener("click", () => {
       document.getElementById("checkoutModalBackdrop").hidden = true;
     });
-
     document.getElementById("checkoutModalBody").addEventListener("click", (e) => {
       const payBtn = e.target.closest(".pay-option");
       if (payBtn) {
         state.paymentMethod = payBtn.dataset.pay;
-        document.querySelectorAll(".pay-option").forEach((el) => {
-          el.classList.toggle("selected", el.dataset.pay === state.paymentMethod);
-        });
+        openCheckoutModal();
         return;
       }
-      if (e.target.closest("#placeOrderFinalBtn")) {
-        handlePlaceOrder();
+      if (e.target.closest("#confirmOrderBtn")) {
+        completeOrder();
       }
     });
 
-    // Fee Rules Modal
-    document.getElementById("openFeeRulesBtn").addEventListener("click", () => {
-      document.getElementById("feeRulesModalBackdrop").hidden = false;
-    });
+    // Modals: Smart Fee Rules, Orders, Optional +91 OTP
+    const openRules = () => (document.getElementById("feeRulesModalBackdrop").hidden = false);
+    document.getElementById("openFeeRulesNavBtn").addEventListener("click", openRules);
+    document.getElementById("heroFeeRulesBtn").addEventListener("click", openRules);
+    document.getElementById("mobileFeeBtn").addEventListener("click", openRules);
     document.getElementById("closeFeeRulesBtn").addEventListener("click", () => {
       document.getElementById("feeRulesModalBackdrop").hidden = true;
     });
 
-    // Orders Modal
-    document.getElementById("openOrdersBtn").addEventListener("click", () => {
+    document.getElementById("openOrdersNavBtn").addEventListener("click", () => {
       renderOrdersModal();
       document.getElementById("ordersModalBackdrop").hidden = false;
     });
@@ -883,19 +1105,62 @@
       document.getElementById("ordersModalBackdrop").hidden = true;
     });
 
-    // Close modals on backdrop click or Escape
-    ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop"].forEach((id) => {
+    document.getElementById("openOtpBtn").addEventListener("click", () => {
+      document.getElementById("otpModalBackdrop").hidden = false;
+    });
+    document.getElementById("closeOtpModalBtn").addEventListener("click", () => {
+      document.getElementById("otpModalBackdrop").hidden = true;
+    });
+    document.getElementById("otpVerifyBtn").addEventListener("click", () => {
+      const name = (document.getElementById("otpNameInput").value || "Aarav").trim();
+      const phone = (document.getElementById("otpPhoneInput").value || "9876543210").trim();
+      state.user = { name, phone: "+91 " + phone };
+      saveJSON(STORAGE_USER_KEY, state.user);
+      document.getElementById("otpModalBackdrop").hidden = true;
+      renderUserLabel();
+      showToast(`Welcome ${name}! Signed in with +91 OTP.`);
+    });
+
+    // Simulator controls
+    document.getElementById("simStoreFormatGroup").addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-btn");
+      if (!btn) return;
+      state.sim.storeFormat = btn.dataset.format;
+      document.querySelectorAll("#simStoreFormatGroup .seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      renderSimulator();
+    });
+    document.getElementById("simCityTierGroup").addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-btn");
+      if (!btn) return;
+      state.sim.cityTier = btn.dataset.tier;
+      document.querySelectorAll("#simCityTierGroup .seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      renderSimulator();
+    });
+    document.getElementById("simSmallCutoff").addEventListener("input", (e) => {
+      state.sim.smallCutoff = Number(e.target.value);
+      renderSimulator();
+    });
+    document.getElementById("simFreeCutoff").addEventListener("input", (e) => {
+      state.sim.freeDeliveryCutoff = Number(e.target.value);
+      renderSimulator();
+    });
+    document.getElementById("simNudgeLift").addEventListener("input", (e) => {
+      state.sim.nudgeLiftPct = Number(e.target.value);
+      renderSimulator();
+    });
+
+    // Close modals on backdrop / Escape
+    ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop"].forEach((id) => {
       document.getElementById(id).addEventListener("click", (e) => {
         if (e.target.id === id) e.currentTarget.hidden = true;
       });
     });
-
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         closeCartDrawer();
-        document.getElementById("checkoutModalBackdrop").hidden = true;
-        document.getElementById("feeRulesModalBackdrop").hidden = true;
-        document.getElementById("ordersModalBackdrop").hidden = true;
+        ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop"].forEach(
+          (id) => (document.getElementById(id).hidden = true)
+        );
       }
     });
   }
@@ -904,4 +1169,6 @@
   initDarkstoreSelect();
   bindEvents();
   renderAll();
+  startCountdown();
+  syncOrdersFromBackend();
 })();
