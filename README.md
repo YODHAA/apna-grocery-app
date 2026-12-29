@@ -32,13 +32,21 @@ A transparent, contribution-margin-aware grocery storefront and **Smart Fee** pr
 | **Handling Charge** | ₹5 | **₹399+** | **Zero Fees** (Save ₹50 total) | Rewards stock-up baskets with zero fees + priority delivery |
 | **Rain / Peak Surge** *(conditional)* | ₹15 | Never hidden | Shown upfront everywhere | 100% passes to delivery partner during monsoon / peak demand |
 
-### Six Core Strategy Pillars
+### 11 Data-Driven Strategy Pillars
+**Core Product Pillars (1–6):**
 1. **Live Pre-Checkout Fee Preview & Milestone Progress Bar** — Visible while browsing (`Items ₹X + Fees ₹Y = Total ₹Z`) with expandable fee breakdown.
 2. **1-Click Smart Add-ons** — Contextual low-cost essentials inside the Cart Drawer/Sheet that cross the next fee threshold in a single tap.
 3. **Darkstore / Pincode Selector with Out-of-Stock Handling** — Real Bengaluru, Ahmedabad, and Vijayawada darkstores with ETA and in-stock substitute flows.
 4. **Rain / Peak Surge Upfront Toggle & Price-Lock Checkout Parity** — Upfront surge transparency and verified `Displayed Total === Final Payable (₹0 diff)`.
 5. **Order History, Digital Receipts & Savings Tracker** — Persisted receipts with itemized fee breakdown and cumulative Smart Fee + MRP savings.
 6. **Contribution Margin & AOV Impact Simulator** — Stakeholder view powered by the 8,523-row Indian grocery dataset to model AOV, conversion lift, and net margin per order across Tier 1/2/3 cities.
+
+**Data-Discovered Pattern Pillars (7–11):**
+7. **"Pay Less by Adding More" Arbitrage Callout** — Capitalizes on the **982 SKUs clustered at `₹180–₹199`** (70% drop above `₹199`) by flagging when adding a `₹14–₹24` item lowers the final payable bill via the `₹25` delivery waiver.
+8. **Store-Format Margin Guardrails** — Models the **10.9× velocity gap** between `Supermarket Type3` (`₹3,694/SKU`) and neighborhood `Grocery Store` outlets (`₹339.8/SKU`) inside the Margin Simulator.
+9. **Stock-Safe Smart Add-Ons** — Mitigates the **promo-driven stockout trap** (OOS SKUs average `30.2%` discount vs. `16.0%` in-stock; Ahmedabad `82.8%` OOS vs. Bengaluru `63.2%`) by filtering add-ons strictly to high-stock staples.
+10. **Darkstore Switch Fee-Impact Alert** — Protects against **hyperlocal price dispersion** (up to `₹84` spread on identical SKUs across darkstores) by alerting customers immediately if a darkstore switch changes their Smart Fee tier.
+11. **Staple-First Add-On Ranking** — Addresses the **visibility paradox** (high-visibility SKUs average `25.6%` lower sales than low/zero-visibility staples) by ranking add-ons on repeat staple velocity & rating (`Health & Hygiene 3.99★`, `Baking Goods 3.98★`, `Dairy`, `Fruits & Veg`).
 
 ---
 

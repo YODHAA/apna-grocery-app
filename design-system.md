@@ -40,7 +40,7 @@ Analysis of the 5 files in `data-set/` directly shapes our fee thresholds, add-o
 
 ---
 
-## 3. Grocery Smart Fee Strategy (All 6 Core Pillars — 3-Tier Model)
+## 3. Grocery Smart Fee Strategy (11 Data-Driven Pillars — 3-Tier Model)
 
 ### Confirmed 3-Tier Smart Fee Schedule (All Amounts in INR `₹`)
 | Fee Component | Base Fee | Waived At (Min. Basket) | Customer Benefit | Margin Rationale |
@@ -50,7 +50,7 @@ Analysis of the 5 files in `data-set/` directly shapes our fee thresholds, add-o
 | **Handling Charge** | ₹5 | **₹399+** | **Zero Fees** (Save ₹50 total) | Rewards stock-up baskets with zero fees + priority delivery |
 | **Rain / Peak Surge** *(conditional)* | ₹15 | Never hidden | Shown upfront everywhere | 100% passes to delivery partner during monsoon/peak demand |
 
-### The 6 Required Strategy Features
+### The 6 Core Product Pillars
 1. **Live Pre-Checkout Fee Preview & Milestone Progress Bar**
    - Always visible at the top of the storefront and in the **light-themed** sticky bottom cart bar.
    - Displays `Items ₹X + Fees ₹Y = Total ₹Z`, 3 milestone nodes (`₹99`, `₹199`, `₹399`), exact remaining rupee gap, and an expandable fee breakdown before checkout.
@@ -67,6 +67,23 @@ Analysis of the 5 files in `data-set/` directly shapes our fee thresholds, add-o
 6. **Contribution Margin & AOV Impact Simulator (PM / Stakeholder View)**
    - Built-in interactive tab/modal powered by the 8,523-row Indian grocery dataset.
    - Adjust `Small Cart Cutoff (₹)`, `Free Delivery Cutoff (₹)`, `Nudge Conversion Lift (%)`, and `City Tier (Tier 1 / 2 / 3)` to inspect real-time impact on **AOV (₹)**, **Conversion Rate**, **Fee Revenue**, and **Net Contribution Margin per Order (₹)**.
+
+### 5 Additional Data-Discovered Pillars (Pattern Mining Insights)
+7. **"Pay Less by Adding More" Arbitrage Callout (`₹180–₹199` Price Cliff)**
+   - *Data Signal:* **982 SKUs** cluster in `₹180–₹199` before a 70% drop in `₹200–₹219` (301 SKUs).
+   - *Strategy:* Whenever adding a `₹14–₹24` item makes the **Grand Total strictly lower** (e.g., `₹185 + ₹30 fees = ₹215` → add `₹19` item → `₹204 + ₹5 fees = ₹209`, **₹6 cheaper!**), highlight a live **"Pay ₹X Less by Adding This"** badge.
+8. **Store-Format Margin Guardrails (11× Velocity Gap)**
+   - *Data Signal:* At the same `~₹140` MRP, `Supermarket Type3` averages **₹3,694/SKU** (~26.4 units) vs. `Grocery Store` micro-outlets at **₹339.8/SKU** (~2.4 units) — a **10.9× throughput gap**.
+   - *Strategy:* Add a **Store Format toggle** (`High-Density Hub` vs. `Neighborhood Micro-Store`) in the Contribution Margin Simulator so PMs can protect margin across low-density darkstores.
+9. **Stock-Safe Smart Add-Ons (Promo-Driven Stockout Trap)**
+   - *Data Signal:* Out-of-stock SKUs average **30.2% discount** vs. **16.0%** for in-stock SKUs; city stockouts are **82.8% in Ahmedabad** vs. **63.2% in Bengaluru**.
+   - *Strategy:* Filter Smart Add-on recommendations strictly to **high-inventory everyday staples** (never deep-discount low-stock promos) to prevent last-second cart failures.
+10. **Darkstore Switch Fee-Impact Alert (Hyperlocal Price Dispersion)**
+    - *Data Signal:* Identical SKUs vary by up to **₹84** across darkstores (e.g., `PID 628897` at `₹65` in Bengaluru vs. `₹149` in Ahmedabad; `PID 629058` at `₹349` vs. `₹424`).
+    - *Strategy:* When switching darkstores/pincodes changes cart subtotal enough to cross a Smart Fee threshold, show an immediate transparent **Price & Fee Impact Alert**.
+11. **Staple-First Add-On Ranking (Visibility Paradox)**
+    - *Data Signal:* High-visibility items (`>0.12`) average **25.6% lower sales** (`₹1,711.5`) than low-visibility (`₹2,299.5`) and `0`-visibility staple items (`₹2,222.5`).
+    - *Strategy:* Rank Smart Add-ons by **repeat staple velocity + customer rating** (`Health & Hygiene 3.99★`, `Baking Goods 3.98★`, `Dairy`, `Fruits & Veg`) rather than over-promoted slow movers.
 
 ---
 
