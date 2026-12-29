@@ -1001,6 +1001,91 @@
     return user.name || "Shopper";
   }
 
+  function renderSidePanel() {
+    const card = document.getElementById("sidePanelAccountCard");
+    const addrEl = document.getElementById("sidePanelAddressText");
+    if (addrEl) {
+      const store = getSelectedStore();
+      addrEl.textContent = `${getDeliveryAddressText()} · ${store.etaMinutes} mins`;
+    }
+    if (!card) return;
+    if (state.user && (state.user.email || state.user.name)) {
+      const wName = getWelcomeName(state.user);
+      card.innerHTML = `
+        <div>
+          <span class="rule-badge badge-green" style="font-size:10.5px;">✓ Signed In</span>
+          <strong style="display:block; font-size:16px; margin-top:6px; color:var(--foreground);">Welcome, ${escapeHtml(wName)}</strong>
+          <span style="font-size:12px; color:var(--muted-foreground);">${escapeHtml(state.user.email || "")}</span>
+        </div>
+        <button type="button" class="btn-outline-sm" id="sidePanelSignOutBtn" style="background:#fff; width:fit-content;">Sign Out</button>
+      `;
+      const soBtn = document.getElementById("sidePanelSignOutBtn");
+      if (soBtn) {
+        soBtn.addEventListener("click", () => {
+          state.user = null;
+          localStorage.removeItem(STORAGE_USER_KEY);
+          renderUserLabel();
+          renderSidePanel();
+          showToast("Signed out of Apna Grocery.");
+        });
+      }
+    } else {
+      card.innerHTML = `
+        <div>
+          <strong style="display:block; font-size:15px; color:var(--foreground);">Welcome to Apna Grocery</strong>
+          <span style="font-size:12px; color:var(--muted-foreground);">Sign in for 10-min checkout, order history &amp; feedback</span>
+        </div>
+        <button type="button" class="social-auth-btn" id="sidePanelGoogleBtn" style="background:#fff;">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"/>
+            <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.2 0-5.8-2.1-6.8-5H1.2v3.1C3.2 21.3 7.3 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.2 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.2C.4 8.3 0 10.1 0 12s.4 3.7 1.2 5.3l4-3.1z"/>
+            <path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.2 2.7 1.2 6.7l4 3.1c1-2.9 3.6-5 6.8-5z"/>
+          </svg>
+          <span>Continue with Google</span>
+        </button>
+        <button type="button" class="btn-outline-green" id="sidePanelAuthBtn" style="width:100%; background:#fff; font-size:12.5px; padding:7px 12px;">Sign Up / Email Sign In</button>
+      `;
+      const gBtn = document.getElementById("sidePanelGoogleBtn");
+      if (gBtn) {
+        gBtn.addEventListener("click", () => {
+          showToast("Redirecting to GOOGLE Sign-In...");
+          window.location.href = "/api/oauth_start?provider=google";
+        });
+      }
+      const aBtn = document.getElementById("sidePanelAuthBtn");
+      if (aBtn) {
+        aBtn.addEventListener("click", () => {
+          closeSidePanel();
+          clearAuthStatusBanner();
+          renderAuthModalState();
+          document.getElementById("otpModalBackdrop").hidden = false;
+        });
+      }
+    }
+  }
+
+  function openSidePanel() {
+    renderSidePanel();
+    const panel = document.getElementById("appSidePanel");
+    const ov = document.getElementById("sidePanelOverlay");
+    if (ov) ov.hidden = false;
+    if (panel) {
+      panel.classList.add("open");
+      panel.setAttribute("aria-hidden", "false");
+    }
+  }
+
+  function closeSidePanel() {
+    const panel = document.getElementById("appSidePanel");
+    const ov = document.getElementById("sidePanelOverlay");
+    if (ov) ov.hidden = true;
+    if (panel) {
+      panel.classList.remove("open");
+      panel.setAttribute("aria-hidden", "true");
+    }
+  }
+
   function renderUserLabel() {
     const lbl = document.getElementById("userProfileLabel");
     if (state.user && (state.user.email || state.user.name)) {
@@ -1009,6 +1094,7 @@
     } else {
       lbl.textContent = "Sign in";
     }
+    renderSidePanel();
   }
 
   function renderHeaderCart(breakdown) {
@@ -2316,6 +2402,26 @@
     if (clearCartBtn) clearCartBtn.addEventListener("click", clearCart);
     document.getElementById("cartOverlay").addEventListener("click", closeCartDrawer);
 
+    // Slide-Out Left Side Panel (Account, Location & App Menu)
+    const openSideBtn = document.getElementById("openSidePanelBtn");
+    if (openSideBtn) openSideBtn.addEventListener("click", openSidePanel);
+    const closeSideBtn = document.getElementById("closeSidePanelBtn");
+    if (closeSideBtn) closeSideBtn.addEventListener("click", closeSidePanel);
+    const sideOv = document.getElementById("sidePanelOverlay");
+    if (sideOv) sideOv.addEventListener("click", closeSidePanel);
+
+    const bindSide = (id, fn) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("click", () => { closeSidePanel(); fn(); });
+    };
+    bindSide("sidePanelMapBtn", openMapModal);
+    bindSide("sideOrdersBtn", openOrdersModal);
+    bindSide("sideAlertsBtn", openPriceAlertsModal);
+    bindSide("sideSmartFeeBtn", () => (document.getElementById("feeRulesModalBackdrop").hidden = false));
+    bindSide("sideFeedbackBtn", openRateModal);
+    bindSide("sideInstallBtn", triggerPwaInstall);
+    bindSide("sideSimulatorBtn", () => switchView("simulator"));
+
     // Checkout Modal
     document.getElementById("proceedCheckoutBtn").addEventListener("click", openCheckoutModal);
     document.getElementById("closeCheckoutModalBtn").addEventListener("click", () => {
@@ -2693,6 +2799,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         closeCartDrawer();
+        closeSidePanel();
         ["checkoutModalBackdrop", "feeRulesModalBackdrop", "ordersModalBackdrop", "otpModalBackdrop", "rateModalBackdrop", "mapModalBackdrop", "compareModalBackdrop", "installModalBackdrop", "priceAlertsModalBackdrop"].forEach(
           (id) => {
             const el = document.getElementById(id);

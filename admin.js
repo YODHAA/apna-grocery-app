@@ -625,7 +625,12 @@
   }
 
   function showDashboard() {
-    document.getElementById("adminLoginGate").hidden = true;
+    const inp = document.getElementById("adminPasscodeInput");
+    if (inp) inp.value = "";
+    const gate = document.getElementById("adminLoginGate");
+    if (gate) gate.hidden = true;
+    const sub = document.getElementById("adminHeaderSub");
+    if (sub) sub.textContent = "Operations · Smart Fee Console";
     document.getElementById("adminDashboard").hidden = false;
     document.getElementById("adminRefreshBtn").hidden = false;
     document.getElementById("adminLogoutBtn").hidden = false;
@@ -678,6 +683,10 @@
   document.getElementById("adminLogoutBtn").addEventListener("click", () => {
     sessionStorage.removeItem(ADMIN_SESSION_KEY);
     state.passcode = "";
+    const inp = document.getElementById("adminPasscodeInput");
+    if (inp) inp.value = "";
+    const sub = document.getElementById("adminHeaderSub");
+    if (sub) sub.textContent = "Restricted Portal";
     document.getElementById("adminDashboard").hidden = true;
     document.getElementById("adminLoginGate").hidden = false;
     document.getElementById("adminRefreshBtn").hidden = true;
