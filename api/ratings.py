@@ -126,9 +126,13 @@ class handler(BaseHTTPRequestHandler):
                 self._send(503, {"ok": False, "error": f"Unable to verify user session: {str(exc)[:100]}"})
                 return
 
+        raw_gender = str(payload.get("gender") or "").strip().lower()
+        gender = raw_gender if raw_gender in ("female", "male") else ""
+
         record = {
             "stars": stars,
             "customerName": verified_name or "Bengaluru Shopper",
+            "gender": gender,
             "orderId": str(payload.get("orderId") or "")[:24],
             "tag": str(payload.get("tag") or "")[:40],
             "comment": str(payload.get("comment") or "")[:240],

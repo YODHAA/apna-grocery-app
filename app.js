@@ -572,51 +572,162 @@
     }
   }
 
+  const FEMALE_AVATARS = [
+    "assets/avatars/indian-female-1.jpg",
+    "assets/avatars/indian-female-2.jpg",
+  ];
+  const MALE_AVATARS = [
+    "assets/avatars/indian-male-1.jpg",
+    "assets/avatars/indian-male-2.jpg",
+  ];
+  const NEUTRAL_AVATAR = "assets/indian-family-produce.jpg";
+
+  const INDIAN_FEMALE_NAMES = new Set([
+    "priya", "ananya", "sneha", "divya", "kavya", "pooja", "puja", "neha", "aditi", "meera",
+    "lakshmi", "laxmi", "swati", "shreya", "nisha", "deepika", "aishwarya", "rashmi", "nandini",
+    "rekha", "sunita", "anita", "ritu", "tanvi", "isha", "diya", "kavita", "geeta", "gita",
+    "radha", "sita", "vandana", "pallavi", "meghna", "megha", "harini", "vidya", "soumya",
+    "sowmya", "bhavana", "keerthi", "keerthana", "sahana", "archana", "madhuri", "vaishnavi",
+    "shruti", "shweta", "swetha", "nikita", "komal", "sonali", "sonal", "anjali", "aradhya",
+    "aaradhya", "sanya", "sanvi", "saanvi", "avani", "navya", "nithya", "nitya", "lavanya",
+    "ramya", "sandhya", "gayatri", "jyoti", "jyothi", "usha", "uma", "padma", "latha", "lata",
+    "shobha", "sudha", "asha", "kalyani", "preeti", "priti", "ritika", "radhika", "monica",
+    "monika", "simran", "khushi", "muskan", "payal", "kajal", "kanika", "kriti", "kritika",
+    "garima", "sakshi", "rashi", "varsha", "aparna", "arpita", "ankita", "amrita", "namrata",
+    "parul", "charu", "richa", "ruchi", "ruchika", "shalini", "malini", "roshni", "taruni",
+    "tejaswini", "spoorthi", "spandana", "rakshitha", "raksha", "sushma", "sujata", "seema",
+    "sangeeta", "sangita", "babita", "mamta", "savita", "sarita", "manisha", "pratibha",
+    "prathibha", "pranitha", "praneetha", "chaitra", "chaithra", "deepa", "deepthi", "deepti",
+    "sindhu", "bindu", "indu", "madhu", "madhavi", "revathi", "revati", "janaki", "bhavya",
+    "shraddha", "srishti", "drishti", "aarti", "arti", "bharti", "bharati", "kirti", "smriti",
+    "shilpa", "kalpana", "kanchan", "kiranmai", "sravani", "shravani", "sirisha", "haritha",
+    "anusha", "anushka", "alia", "asha", "fatima", "ayesha", "zoya", "sana", "farah", "heena",
+    "hina", "mary", "maria", "grace", "sarah", "sara", "elizabeth", "rachel", "rebecca",
+  ]);
+
+  const INDIAN_MALE_NAMES = new Set([
+    "rohan", "karthik", "kartik", "vikram", "rahul", "amit", "arun", "arjun", "aditya", "vivek",
+    "siddharth", "sidharth", "nikhil", "pranav", "suresh", "ramesh", "rajesh", "mahesh", "ganesh",
+    "harish", "satish", "manish", "deepak", "sanjay", "vijay", "ajay", "vinay", "akash", "aakash",
+    "varun", "tarun", "naveen", "navin", "praveen", "pravin", "sachin", "saurabh", "gaurav",
+    "abhinav", "abhishek", "ashwin", "ashwini", "arvind", "ashok", "manoj", "mohan", "ravi",
+    "shiva", "siva", "krishna", "rohit", "mohit", "sumit", "punit", "puneet", "kunal", "vishal",
+    "harsh", "yash", "dev", "raj", "srikanth", "venkat", "venkatesh", "prasad", "kumar", "anand",
+    "bharath", "bharat", "chetan", "darshan", "dinesh", "girish", "gopal", "gautam", "goutham",
+    "hemant", "hemanth", "jagadish", "jagdish", "jay", "jayant", "jayanth", "jeevan", "kapil",
+    "keshav", "kishore", "kishor", "lokesh", "madan", "madhav", "mukesh", "murali", "nagaraj",
+    "nandan", "narayan", "narayanan", "naresh", "nilesh", "nitin", "nitish", "omkar", "pankaj",
+    "parth", "pavan", "pawan", "piyush", "pradeep", "prakash", "pramod", "prashant", "prashanth",
+    "prateek", "pratik", "preetham", "pritam", "raghav", "raghavendra", "raghu", "rajat", "rajeev",
+    "rajiv", "rakesh", "ram", "raman", "ranjan", "ravi", "ravindra", "rishabh", "rishab", "ritesh",
+    "roshan", "rudra", "sagar", "sahil", "sameer", "samir", "sandeep", "sandip", "sanket",
+    "santosh", "santhosh", "sarath", "sharath", "shashank", "shekhar", "shirish", "shreyas",
+    "shubham", "subham", "sohan", "somesh", "sridhar", "srinivas", "subhash", "sudheer", "sudhir",
+    "suhas", "sujit", "sunil", "suraj", "swapnil", "tejas", "tushar", "uday", "umesh", "utkarsh",
+    "vaibhav", "vasanth", "vasu", "vedant", "veer", "vidit", "vikas", "vikash", "vimal", "vineet",
+    "vinod", "vipin", "vipul", "virat", "vishnu", "vishwas", "yogesh", "yuvraj", "ayaan", "ayan",
+    "aarav", "vivaan", "vihaan", "reyansh", "kabir", "dhruv", "ishan", "ishaan", "shaurya",
+    "atharv", "atharva", "advait", "shivam", "aman", "ankit", "ankur", "anurag", "ayush", "aayush",
+    "mayank", "himanshu", "chandan", "kailash", "kamal", "lalit", "narendra", "naveen", "neeraj",
+    "niraj", "om", "prabhakar", "prahlad", "prem", "raju", "rameshwar", "randeep", "ranjit",
+    "ranveer", "ranvir", "rishi", "satyam", "shiv", "shyam", "siddhant", "suyash", "tanmay",
+    "tarak", "vikrant", "zain", "arshad", "imran", "irfan", "farhan", "faizan", "salman", "shahid",
+    "tariq", "amir", "aamir", "david", "john", "joseph", "matthew", "michael", "paul", "peter",
+    "thomas", "samuel", "daniel", "stephen", "alex", "andrew", "chris", "rohit", "surya",
+  ]);
+
+  function inferIndianGender(name, explicitGender) {
+    const g = String(explicitGender || "").trim().toLowerCase();
+    if (g === "female" || g === "male") return g;
+    const raw = String(name || "").trim();
+    if (!raw) return "neutral";
+    const lower = raw.toLowerCase();
+    if (/^(mrs?|ms|miss|smt|kumari)\.?\s+/i.test(lower)) {
+      return /^mr\.?\s+/i.test(lower) ? "male" : "female";
+    }
+    if (/^(shri|sri)\.?\s+/i.test(lower)) return "male";
+    const tokens = lower.replace(/[^a-z\s]/g, " ").trim().split(/\s+/).filter(Boolean);
+    const first = tokens[0] || "";
+    if (!first) return "neutral";
+    if (INDIAN_FEMALE_NAMES.has(first)) return "female";
+    if (INDIAN_MALE_NAMES.has(first)) return "male";
+    // Common Indian female name suffixes
+    if (/(devi|kumari|latha|lata|priya|vati|shree|shri|nita|sita|gita|geeta|itha|ita|ika|ini|ya|shri|vathi|vati)$/.test(first) && first.length >= 4) {
+      if (!/(aditya|surya|satya|arya|chaitanya|maurya|shaurya|bhavya)$/.test(first)) {
+        return "female";
+      }
+    }
+    // Common Indian male name suffixes
+    if (/(esh|raj|dev|kumar|kant|deep|jeet|jit|nath|prasad|shankar|mohan|vardhan|endra|indu|ank|ish|ush|av|ar|an|it|ul|al|en|in|un|ak|ik|ok|uk)$/.test(first) && first.length >= 4) {
+      return "male";
+    }
+    if (first.endsWith("a") || first.endsWith("i")) return "female";
+    return "neutral";
+  }
+
+  function resolveReviewerAvatar(name, explicitGender) {
+    const gender = inferIndianGender(name, explicitGender);
+    const str = String(name || "shopper").toLowerCase();
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+      hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+    }
+    if (gender === "female") return FEMALE_AVATARS[hash % FEMALE_AVATARS.length];
+    if (gender === "male") return MALE_AVATARS[hash % MALE_AVATARS.length];
+    return NEUTRAL_AVATAR;
+  }
+
   const DEFAULT_TESTIMONIALS = [
     {
       customerName: "Priya Nair",
+      gender: "female",
       city: "Indiranagar, Bengaluru",
-      avatar: "assets/hero-indian-shopper.jpg",
+      avatar: "assets/avatars/indian-female-1.jpg",
       stars: 5,
       tag: "Transparent Smart Fees",
       comment: "Exact INR delivery fee shown upfront before checkout — adding ₹20 coriander unlocked FREE delivery instantly!",
     },
     {
       customerName: "Rohan Rao",
+      gender: "male",
       city: "Koramangala, Bengaluru",
-      avatar: "assets/indian-family-produce.jpg",
+      avatar: "assets/avatars/indian-male-1.jpg",
       stars: 5,
       tag: "Lowest Prices",
       comment: "My weekly atta, milk & veggies basket was ₹48 cheaper than JioMart, BigBasket & Blinkit with zero hidden fees.",
     },
     {
       customerName: "Ananya Murthy",
+      gender: "female",
       city: "Whitefield, Bengaluru",
-      avatar: "assets/delivery-partner-indian.jpg",
+      avatar: "assets/avatars/indian-female-2.jpg",
       stars: 5,
       tag: "Fast UPI Checkout",
       comment: "Fresh veggies in 9 minutes and locked exact-amount Razorpay UPI checkout. Cleanest grocery app in Bengaluru.",
     },
     {
       customerName: "Karthik Gowda",
+      gender: "male",
       city: "HSR Layout, Bengaluru",
-      avatar: "assets/delivery-partner-indian.jpg",
+      avatar: "assets/avatars/indian-male-2.jpg",
       stars: 5,
       tag: "Fresh Produce",
       comment: "Ordered bhindi, cauliflower, tomatoes & Amul milk — everything arrived crisp in 8 mins and ₹26 cheaper than Zepto.",
     },
     {
       customerName: "Sneha Kulkarni",
+      gender: "female",
       city: "Jayanagar, Bengaluru",
-      avatar: "assets/hero-indian-shopper.jpg",
+      avatar: "assets/avatars/indian-female-1.jpg",
       stars: 5,
       tag: "Lowest Prices",
       comment: "Love the 7-app price comparison right on every product card. Saved ₹62 on my ₹410 monthly staples basket!",
     },
     {
       customerName: "Vikram Shetty",
+      gender: "male",
       city: "Malleswaram, Bengaluru",
-      avatar: "assets/indian-family-produce.jpg",
+      avatar: "assets/avatars/indian-male-1.jpg",
       stars: 4,
       tag: "Transparent Smart Fees",
       comment: "No last-second handling or surge surprises at UPI checkout. The ₹399 zero-handling tier is great for family orders.",
@@ -632,16 +743,11 @@
     const livePositive = (state.liveRatingSummary.recentReviews || []).filter(
       (r) => Number(r.stars) >= 4
     );
-    const avatars = [
-      "assets/hero-indian-shopper.jpg",
-      "assets/indian-family-produce.jpg",
-      "assets/delivery-partner-indian.jpg",
-    ];
     const blrAreas = ["Indiranagar, Bengaluru", "Koramangala, Bengaluru", "Whitefield, Bengaluru", "HSR Layout, Bengaluru", "Jayanagar, Bengaluru"];
     const combined = livePositive.map((r, i) => ({
       customerName: r.customerName || "Bengaluru Shopper",
       city: blrAreas[i % blrAreas.length],
-      avatar: avatars[i % avatars.length],
+      avatar: resolveReviewerAvatar(r.customerName, r.gender),
       stars: Number(r.stars) || 5,
       tag: r.tag || "Verified Order",
       comment:
@@ -796,7 +902,7 @@
     }
   }
 
-  async function submitOptionalRating(stars, tag, comment, orderId) {
+  async function submitOptionalRating(stars, tag, comment, orderId, gender) {
     if (!state.user || !state.user.email) {
       showToast("🔒 Please sign in with your registered account to submit a rating or feedback.");
       document.getElementById("rateModalBackdrop").hidden = true;
@@ -808,6 +914,10 @@
       showToast("Pick 1 to 5 stars to submit, or skip anytime!");
       return false;
     }
+    const resolvedGender =
+      gender === "female" || gender === "male"
+        ? gender
+        : inferIndianGender(state.user.name || "");
     const record = {
       stars: Number(stars),
       tag: tag || "",
@@ -815,6 +925,7 @@
       orderId: orderId || "",
       customerName: state.user.name || "Bengaluru Shopper",
       customerEmail: state.user.email,
+      gender: resolvedGender === "female" || resolvedGender === "male" ? resolvedGender : "",
       createdAt: new Date().toLocaleString("en-IN"),
     };
 
@@ -862,8 +973,10 @@
       `;
     }
     const tags = ["Transparent Smart Fees", "Lowest Prices", "Fast UPI Checkout", "Fresh Produce"];
+    const detectedGender = inferIndianGender(state.user.name || "");
+    const defaultGender = detectedGender === "female" || detectedGender === "male" ? detectedGender : "";
     return `
-      <div class="rating-card" data-rating-widget="${escapeHtml(contextId)}" data-order-id="${escapeHtml(orderId || "")}">
+      <div class="rating-card" data-rating-widget="${escapeHtml(contextId)}" data-order-id="${escapeHtml(orderId || "")}" data-selected-gender="${escapeHtml(defaultGender)}">
         <div style="text-align:center;">
           <strong style="font-size:13.5px;">Enjoying Apna Grocery? Rate us <span class="optional-pill">Optional</span></strong>
           <p style="font-size:11.5px; color:var(--muted-foreground); margin-top:2px;">Signed in as <strong>${escapeHtml(state.user.name || state.user.email)}</strong></p>
@@ -873,6 +986,11 @@
         </div>
         <div class="rating-tags-row">
           ${tags.map((t) => `<button type="button" class="rating-tag-btn" data-rtag="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join("")}
+        </div>
+        <div class="rating-gender-row" aria-label="Reviewer avatar photo">
+          <span style="font-size:11px; color:var(--muted-foreground); font-weight:600;">Profile Photo:</span>
+          <button type="button" class="rating-gender-btn ${defaultGender === "female" ? "active" : ""}" data-rgender="female">👩 Female</button>
+          <button type="button" class="rating-gender-btn ${defaultGender === "male" ? "active" : ""}" data-rgender="male">👨 Male</button>
         </div>
         <input type="text" class="coss-input rating-comment-input" maxlength="200" placeholder="Optional note (e.g. Loved ₹0 hidden fees & ₹10 savings!)" />
         <div style="display:flex; gap:8px;">
@@ -899,9 +1017,12 @@
               .map(
                 (r, idx) => `
               <div class="review-feed-item">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <strong>${escapeHtml(r.customerName || "Bengaluru Shopper")}${idx === 0 ? ` <span class="rule-badge badge-emerald" style="font-size:10px; margin-left:4px;">Latest</span>` : ""}</strong>
-                  <span style="color:var(--accent-gold); font-weight:800;">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                    <img src="${escapeHtml(resolveReviewerAvatar(r.customerName, r.gender))}" alt="${escapeHtml(r.customerName || "Bengaluru Shopper")}" class="testimonial-avatar" style="width:30px; height:30px;" loading="lazy" />
+                    <strong style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(r.customerName || "Bengaluru Shopper")}${idx === 0 ? ` <span class="rule-badge badge-emerald" style="font-size:10px; margin-left:4px;">Latest</span>` : ""}</strong>
+                  </div>
+                  <span style="color:var(--accent-gold); font-weight:800; flex-shrink:0;">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span>
                 </div>
                 ${r.tag ? `<span class="rule-badge badge-green" style="margin-top:4px;">${escapeHtml(r.tag)}</span>` : ""}
                 ${r.comment ? `<p style="margin-top:4px; color:var(--muted-foreground);">${escapeHtml(r.comment)}</p>` : ""}
@@ -2837,6 +2958,16 @@
         return;
       }
 
+      const genderBtn = e.target.closest(".rating-gender-btn");
+      if (genderBtn) {
+        const g = genderBtn.dataset.rgender || "";
+        widget.dataset.selectedGender = g;
+        widget.querySelectorAll(".rating-gender-btn").forEach((b) => {
+          b.classList.toggle("active", b === genderBtn);
+        });
+        return;
+      }
+
       if (e.target.closest(".rating-skip-btn")) {
         if (widget.dataset.ratingWidget === "modal") {
           document.getElementById("rateModalBackdrop").hidden = true;
@@ -2849,8 +2980,9 @@
       if (e.target.closest(".rating-submit-btn")) {
         const stars = Number(widget.dataset.selectedStars || 0);
         const tag = widget.dataset.selectedTag || "";
+        const gender = widget.dataset.selectedGender || "";
         const comment = (widget.querySelector(".rating-comment-input")?.value || "").trim();
-        const ok = await submitOptionalRating(stars, tag, comment, widget.dataset.orderId || "");
+        const ok = await submitOptionalRating(stars, tag, comment, widget.dataset.orderId || "", gender);
         if (ok) {
           widget.innerHTML = `<div style="text-align:center; padding:8px; color:var(--primary); font-weight:800;">✓ Thank you for your ${stars}★ rating!</div>`;
         }
