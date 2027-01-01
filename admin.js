@@ -19,14 +19,17 @@
   ];
   const SmartFee = window.GrocerySmartFee;
   const ADMIN_SESSION_KEY = "grocery_admin_passcode_v1";
+  const ADMIN_TAB_KEY = "grocery_admin_active_tab_v1";
 
   const state = {
-    passcode: sessionStorage.getItem(ADMIN_SESSION_KEY) || "",
-    activeTab: "users",
+    passcode: localStorage.getItem(ADMIN_SESSION_KEY) || sessionStorage.getItem(ADMIN_SESSION_KEY) || "",
+    activeTab: localStorage.getItem(ADMIN_TAB_KEY) || "users",
     orders: [],
     users: [],
     ratings: { totalRatings: 0, averageRating: null, recentReviews: [] },
     telemetry: null,
+    riderOverview: null,
+    inventoryOverview: null,
     userFilter: "all",
     userSearch: "",
     priceSync: null,
@@ -122,6 +125,26 @@
       }
     } catch {
       state.telemetry = null;
+    }
+
+    // 6. Rider Daily Passcode & Live 5-Stage Paid Orders Tracking
+    try {
+      const r = await fetch(`/api/rider?role=admin&passcode=${encodeURIComponent(state.passcode)}`);
+      if (r.ok) {
+        state.riderOverview = await r.json();
+      }
+    } catch {
+      state.riderOverview = null;
+    }
+
+    // 7. Partner Shops (Unique One-Time Passcodes) & Shopkeeper Uploaded Inventory
+    try {
+      const r = await fetch(`/api/inventory?role=admin&passcode=${encodeURIComponent(state.passcode)}`);
+      if (r.ok) {
+        state.inventoryOverview = await r.json();
+      }
+    } catch {
+      state.inventoryOverview = null;
     }
 
     renderDashboard();
@@ -670,15 +693,224 @@
     `;
   }
 
+  function renderRiderTab() {
+    const el = document.getElementById("tab-rider");
+    if (!el) return;
+    const ro = state.riderOverview;
+    if (!ro) {
+      el.innerHTML = `<div class="coss-card" style="padding:18px;">Loading today's backend-generated Rider Passcode &amp; live deliveries...</div>`;
+      return;
+    }
+    const paidOrders = ro.paidOrders || [];
+    const stagesMeta = ro.stagesMeta || [
+      { id: "going_to_shop", short: "Going to Shop" },
+      { id: "picking_items", short: "Picking Items" },
+      { id: "on_way_deliver", short: "On Way" },
+      { id: "reached_address", short: "Reached" },
+      { id: "delivered", short: "Delivered" },
+    ];
+
+    el.innerHTML = `
+      <div class="coss-card" style="padding:18px; margin-bottom:16px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+        <div>
+          <span class="rule-badge badge-emerald">AUTO-GENERATED DAILY (IST)</span>
+          <h3 style="font-size:17px; font-weight:800; margin-top:6px;">Today's Rider Passcode (${esc(ro.dateIst || "Today")})</h3>
+          <p style="font-size:12.5px; color:var(--muted-foreground); margin-top:2px;">
+            Share this code with verified riders. Riders must complete <strong>Google Sign-In + Today's Passcode</strong> on <a href="/rider" target="_blank" style="color:var(--primary); font-weight:700;">/rider ↗</a>.
+          </p>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <code id="admDailyRiderCode" style="font-size:24px; font-weight:900; letter-spacing:2px; padding:8px 16px; border-radius:10px; background:#ECFDF5; border:1.5px solid #16A34A; color:#15803D;">${esc(ro.dailyPasscode || "—")}</code>
+          <button type="button" class="btn-outline-sm" id="copyRiderCodeBtn">📋 Copy</button>
+        </div>
+      </div>
+
+      <div class="coss-card" style="padding:18px;">
+        <h3 style="font-size:16px; font-weight:800; margin-bottom:10px;">Live Paid Orders — 5-Stage Rider Tracking (${paidOrders.length})</h3>
+        ${
+          paidOrders.length === 0
+            ? `<p style="font-size:13px; color:var(--muted-foreground);">No paid orders yet. Completed Razorpay orders will appear here &amp; on /rider automatically.</p>`
+            : `<div class="admin-table-wrap"><table class="admin-table">
+                <thead><tr><th>Order ID</th><th>Customer &amp; Total</th><th>Assigned Rider</th><th>5-Stage Progress</th><th>Status</th></tr></thead>
+                <tbody>
+                  ${paidOrders
+                    .map((o) => {
+                      const trk = o.deliveryTracking || {};
+                      const st = trk.stages || {};
+                      const pills = stagesMeta
+                        .map((s) => {
+                          const done = Boolean(st[s.id] && st[s.id].done);
+                          return `<span style="display:inline-block; margin:2px; font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:99px; border:1px solid ${done ? "#16A34A" : "var(--border)"}; background:${done ? "#DCFCE7" : "#FFFFFF"}; color:${done ? "#15803D" : "var(--muted-foreground)"};">${done ? "✓ " : ""}${esc(s.short || s.label)}</span>`;
+                        })
+                        .join("");
+                      return `<tr>
+                        <td><strong>${esc(o.orderId)}</strong><br/><span style="font-size:11px; color:var(--muted-foreground);">${esc(o.placedAt || "")}</span></td>
+                        <td><strong>${esc(o.customerName || "Customer")}</strong><br/><span style="font-size:11.5px; color:var(--primary); font-weight:700;">₹${Number(o.grandTotal || (o.breakdown && o.breakdown.grandTotal) || 0)}</span></td>
+                        <td>${trk.claimedByName ? `<strong>${esc(trk.claimedByName)}</strong><br/><span style="font-size:11px; color:var(--muted-foreground);">${esc(trk.claimedByEmail)}</span>` : `<span style="color:var(--muted-foreground);">Unclaimed</span>`}</td>
+                        <td>${pills}</td>
+                        <td>${trk.isDelivered ? `<span class="rule-badge badge-emerald">Delivered ✅</span>` : `<span class="rule-badge badge-gold">${Number(trk.completedCount || 0)}/5 Active</span>`}</td>
+                      </tr>`;
+                    })
+                    .join("")}
+                </tbody>
+              </table></div>`
+        }
+      </div>
+    `;
+
+    const copyBtn = document.getElementById("copyRiderCodeBtn");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", () => {
+        navigator.clipboard?.writeText(ro.dailyPasscode || "");
+        copyBtn.textContent = "✓ Copied";
+        setTimeout(() => { copyBtn.textContent = "📋 Copy"; }, 1800);
+      });
+    }
+  }
+
+  function renderInventoryTab() {
+    const el = document.getElementById("tab-inventory");
+    if (!el) return;
+    const inv = state.inventoryOverview;
+    if (!inv) {
+      el.innerHTML = `<div class="coss-card" style="padding:18px;">Loading partner shops &amp; shopkeeper inventory...</div>`;
+      return;
+    }
+    const shops = inv.shops || [];
+    const items = inv.items || [];
+    const ov = inv.overallSummary || { totalSkus: 0, totalQty: 0, totalValue: 0 };
+
+    el.innerHTML = `
+      <div class="admin-kpi-row" style="margin-bottom:16px;">
+        <div class="coss-card" style="padding:14px;"><span style="font-size:11.5px; color:var(--muted-foreground); font-weight:700;">TIED-UP PARTNER SHOPS</span><strong style="display:block; font-size:24px; margin-top:4px;">${shops.length}</strong></div>
+        <div class="coss-card" style="padding:14px;"><span style="font-size:11.5px; color:var(--muted-foreground); font-weight:700;">UPLOADED SKUs (ALL SHOPS)</span><strong style="display:block; font-size:24px; margin-top:4px;">${ov.totalSkus}</strong></div>
+        <div class="coss-card" style="padding:14px;"><span style="font-size:11.5px; color:var(--muted-foreground); font-weight:700;">TOTAL UNITS UPLOADED</span><strong style="display:block; font-size:24px; margin-top:4px;">${Number(ov.totalQty || 0).toLocaleString("en-IN")}</strong></div>
+        <div class="coss-card" style="padding:14px;"><span style="font-size:11.5px; color:var(--muted-foreground); font-weight:700;">TOTAL INVENTORY VALUE</span><strong style="display:block; font-size:24px; margin-top:4px; color:var(--primary);">₹${Number(ov.totalValue || 0).toLocaleString("en-IN")}</strong></div>
+      </div>
+
+      <div class="coss-card" style="padding:18px; margin-bottom:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <h3 style="font-size:16px; font-weight:800;">Onboard New Partner Shop (Generates Unique Passcode Once)</h3>
+          <a href="/inventory" target="_blank" class="btn-outline-sm" style="text-decoration:none;">Open /inventory Portal ↗</a>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; align-items:end;">
+          <label class="sim-field"><span>Shop Name *</span><input type="text" id="newShopNameInput" class="coss-input" placeholder="e.g. Jayanagar Super Mart" /></label>
+          <label class="sim-field"><span>Owner Name</span><input type="text" id="newShopOwnerInput" class="coss-input" placeholder="e.g. Mahesh Rao" /></label>
+          <label class="sim-field"><span>Bengaluru Area</span><input type="text" id="newShopAreaInput" class="coss-input" placeholder="e.g. Jayanagar 4th Block" /></label>
+          <label class="sim-field"><span>Phone</span><input type="text" id="newShopPhoneInput" class="coss-input" placeholder="+91..." /></label>
+          <button type="button" class="btn-primary" id="createPartnerShopBtn" style="height:42px;">+ Generate Shop Passcode</button>
+        </div>
+        <div id="createShopMsg" style="font-size:12.5px; font-weight:700; margin-top:8px;" hidden></div>
+      </div>
+
+      <div class="coss-card" style="padding:18px; margin-bottom:16px;">
+        <h3 style="font-size:16px; font-weight:800; margin-bottom:10px;">Partner Shops &amp; One-Time Passcodes (${shops.length})</h3>
+        <div class="admin-table-wrap"><table class="admin-table">
+          <thead><tr><th>Shop Name</th><th>Owner &amp; Area</th><th>Unique Shop Passcode</th><th>SKUs</th><th>Total Qty</th><th>Total Value (₹)</th></tr></thead>
+          <tbody>
+            ${shops
+              .map(
+                (s) => `<tr>
+                  <td><strong>${esc(s.shopName)}</strong></td>
+                  <td>${esc(s.ownerName || "—")}<br/><span style="font-size:11.5px; color:var(--muted-foreground);">${esc(s.area || "")}</span></td>
+                  <td><code style="font-weight:800; color:#15803D; background:#ECFDF5; padding:4px 9px; border-radius:7px; border:1px solid #86EFAC;">${esc(s.passcode)}</code></td>
+                  <td>${(s.summary && s.summary.totalSkus) || 0}</td>
+                  <td>${Number((s.summary && s.summary.totalQty) || 0).toLocaleString("en-IN")}</td>
+                  <td><strong style="color:var(--primary);">₹${Number((s.summary && s.summary.totalValue) || 0).toLocaleString("en-IN")}</strong></td>
+                </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table></div>
+      </div>
+
+      <div class="coss-card" style="padding:18px;">
+        <h3 style="font-size:16px; font-weight:800; margin-bottom:10px;">All Shopkeeper Uploaded Inventory (${items.length} items — Review Before Publishing)</h3>
+        <div class="admin-table-wrap"><table class="admin-table">
+          <thead><tr><th>Shop</th><th>Item Name</th><th>Category</th><th>Unit</th><th>Qty</th><th>Price/Unit</th><th>Total Price</th></tr></thead>
+          <tbody>
+            ${items
+              .map(
+                (it) => `<tr>
+                  <td><strong>${esc(it.shopName || it.shopId)}</strong></td>
+                  <td>${esc(it.name)}</td>
+                  <td><span class="rule-badge badge-green">${esc(it.category)}</span></td>
+                  <td>${esc(it.unit)}</td>
+                  <td><strong>${Number(it.qty || 0)}</strong></td>
+                  <td>₹${Number(it.pricePerUnit || 0).toLocaleString("en-IN")}</td>
+                  <td><strong style="color:var(--primary);">₹${Number(it.totalPrice || 0).toLocaleString("en-IN")}</strong></td>
+                </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table></div>
+      </div>
+    `;
+
+    const createBtn = document.getElementById("createPartnerShopBtn");
+    if (createBtn) {
+      createBtn.addEventListener("click", async () => {
+        const msgEl = document.getElementById("createShopMsg");
+        const shopName = (document.getElementById("newShopNameInput").value || "").trim();
+        if (!shopName) {
+          msgEl.hidden = false;
+          msgEl.style.color = "var(--destructive)";
+          msgEl.textContent = "Please enter a Shop Name.";
+          return;
+        }
+        createBtn.disabled = true;
+        try {
+          const res = await fetch("/api/inventory", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "admin_create_shop",
+              passcode: state.passcode,
+              shopName,
+              ownerName: (document.getElementById("newShopOwnerInput").value || "").trim(),
+              area: (document.getElementById("newShopAreaInput").value || "Bengaluru").trim(),
+              phone: (document.getElementById("newShopPhoneInput").value || "").trim(),
+            }),
+          });
+          const data = await res.json();
+          if (res.ok && data.ok && data.shop) {
+            msgEl.hidden = false;
+            msgEl.style.color = "var(--primary)";
+            msgEl.textContent = `✓ Created "${data.shop.shopName}" with permanent passcode: ${data.shop.passcode}`;
+            await loadAdminData();
+          } else {
+            msgEl.hidden = false;
+            msgEl.style.color = "var(--destructive)";
+            msgEl.textContent = data.error || "Could not create shop.";
+          }
+        } catch {
+          msgEl.hidden = false;
+          msgEl.style.color = "var(--destructive)";
+          msgEl.textContent = "Network error creating shop.";
+        } finally {
+          createBtn.disabled = false;
+        }
+      });
+    }
+  }
+
   function renderDashboard() {
     renderKpis();
     renderUsersTab();
     renderLoginTrailsTab();
     renderStatsTab();
     renderOrdersTab();
+    renderRiderTab();
+    renderInventoryTab();
     renderRatingsTab();
     renderCatalogAudit();
     renderAdminSimulator();
+    // Restore persisted active tab visually
+    document.querySelectorAll("#adminTabs [data-atab]").forEach((b) => b.classList.toggle("active", b.dataset.atab === state.activeTab));
+    ["users", "trails", "stats", "orders", "rider", "inventory", "ratings", "catalog", "simulator"].forEach((t) => {
+      const sec = document.getElementById(`tab-${t}`);
+      if (sec) sec.hidden = t !== state.activeTab;
+    });
   }
 
   function showDashboard() {
@@ -729,6 +961,7 @@
     }
     errEl.hidden = true;
     state.passcode = code;
+    localStorage.setItem(ADMIN_SESSION_KEY, code);
     sessionStorage.setItem(ADMIN_SESSION_KEY, code);
     showDashboard();
   });
@@ -738,8 +971,11 @@
   });
 
   document.getElementById("adminLogoutBtn").addEventListener("click", () => {
+    localStorage.removeItem(ADMIN_SESSION_KEY);
+    localStorage.removeItem(ADMIN_TAB_KEY);
     sessionStorage.removeItem(ADMIN_SESSION_KEY);
     state.passcode = "";
+    state.activeTab = "users";
     const inp = document.getElementById("adminPasscodeInput");
     if (inp) inp.value = "";
     const sub = document.getElementById("adminHeaderSub");
@@ -756,9 +992,11 @@
     const btn = e.target.closest("[data-atab]");
     if (!btn) return;
     state.activeTab = btn.dataset.atab;
+    localStorage.setItem(ADMIN_TAB_KEY, state.activeTab);
     document.querySelectorAll("#adminTabs [data-atab]").forEach((b) => b.classList.toggle("active", b === btn));
-    ["users", "trails", "stats", "orders", "ratings", "catalog", "simulator"].forEach((t) => {
-      document.getElementById(`tab-${t}`).hidden = t !== state.activeTab;
+    ["users", "trails", "stats", "orders", "rider", "inventory", "ratings", "catalog", "simulator"].forEach((t) => {
+      const sec = document.getElementById(`tab-${t}`);
+      if (sec) sec.hidden = t !== state.activeTab;
     });
   });
 

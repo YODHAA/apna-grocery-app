@@ -125,27 +125,60 @@ class handler(BaseHTTPRequestHandler):
             self._redirect(f"{SITE_URL}/?auth_error=OAUTH_CANCELLED&provider={urllib.parse.quote(provider)}")
             return
 
-        # Verify CSRF state token
+        # Verify CSRF state token and recover target portal ("store" | "rider" | "inventory")
+        portal = "store"
         try:
-            saved_provider = redis_cmd(["GET", f"grocery:oauth_state:{state_token}"])
-            if saved_provider and saved_provider != provider:
-                self._redirect(f"{SITE_URL}/?auth_error=INVALID_STATE")
-                return
+            raw_state = redis_cmd(["GET", f"grocery:oauth_state:{state_token}"])
+            if raw_state:
+                saved_provider = raw_state
+                if str(raw_state).startswith("{"):
+                    parsed = json.loads(raw_state)
+                    saved_provider = parsed.get("provider") or ""
+                    p_val = str(parsed.get("portal") or "store").strip().lower()
+                    if p_val in ("store", "rider", "inventory"):
+                        portal = p_val
+                if saved_provider and saved_provider != provider:
+                    fail_url = f"{SITE_URL}/{portal}" if portal in ("rider", "inventory") else f"{SITE_URL}/"
+                    self._redirect(f"{fail_url}?auth_error=INVALID_STATE")
+                    return
             redis_cmd(["DEL", f"grocery:oauth_state:{state_token}"])
         except Exception:
             pass
 
+        target_base = f"{SITE_URL}/{portal}" if portal in ("rider", "inventory") else f"{SITE_URL}/"
+
         try:
             email, display_name = exchange_code_and_fetch_profile(provider, code)
         except Exception:
-            self._redirect(f"{SITE_URL}/?auth_error=OAUTH_EXCHANGE_FAILED&provider={urllib.parse.quote(provider)}")
+            self._redirect(f"{target_base}?auth_error=OAUTH_EXCHANGE_FAILED&provider={urllib.parse.quote(provider)}")
             return
 
         if not email or "@" not in email:
-            self._redirect(f"{SITE_URL}/?auth_error=NO_EMAIL&provider={urllib.parse.quote(provider)}")
+            self._redirect(f"{target_base}?auth_error=NO_EMAIL&provider={urllib.parse.quote(provider)}")
             return
 
-        # Strict DB Registration Check: Is signup by this email done?
+        now_ts = datetime.now(IST).isoformat()
+
+        # Rider & Shopkeeper Inventory portals accept any verified Google account
+        # (their dashboard remains strictly gated by the Admin-issued backend passcode).
+        if portal in ("rider", "inventory"):
+            one_time_token = secrets.token_urlsafe(24)
+            portal_session = {
+                "email": email,
+                "name": display_name,
+                "provider": provider,
+                "portal": portal,
+                "verifiedAt": now_ts,
+            }
+            try:
+                redis_cmd(["SET", f"grocery:oauth_session:{one_time_token}", json.dumps(portal_session), "EX", "180"])
+            except Exception:
+                self._redirect(f"{target_base}?auth_error=SESSION_ERROR")
+                return
+            self._redirect(f"{target_base}?oauth_token={urllib.parse.quote(one_time_token)}")
+            return
+
+        # Strict DB Registration Check for Storefront users: Is signup by this email done?
         existing = None
         try:
             raw_u = redis_cmd(["HGET", "grocery:users", email])
@@ -160,7 +193,6 @@ class handler(BaseHTTPRequestHandler):
             )
             return
 
-        now_ts = datetime.now(IST).isoformat()
         existing["provider"] = provider
         existing["registered"] = True
         existing["lastLoginAt"] = now_ts

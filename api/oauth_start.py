@@ -64,8 +64,13 @@ class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         provider = (qs.get("provider") or ["google"])[0].strip().lower()
+        portal = (qs.get("portal") or ["store"])[0].strip().lower()
+        if portal not in ("store", "rider", "inventory"):
+            portal = "store"
+        fail_base = f"{SITE_URL}/{portal}" if portal in ("rider", "inventory") else f"{SITE_URL}/"
+
         if provider not in PROVIDERS:
-            self._redirect(f"{SITE_URL}/?auth_error=UNSUPPORTED_PROVIDER")
+            self._redirect(f"{fail_base}?auth_error=UNSUPPORTED_PROVIDER")
             return
 
         cfg = PROVIDERS[provider]
@@ -73,12 +78,13 @@ class handler(BaseHTTPRequestHandler):
         client_secret = os.environ.get(cfg["client_secret_env"], "").strip()
 
         if not client_id or not client_secret:
-            self._redirect(f"{SITE_URL}/?oauth_setup={urllib.parse.quote(provider)}")
+            self._redirect(f"{fail_base}?oauth_setup={urllib.parse.quote(provider)}")
             return
 
         state_token = secrets.token_urlsafe(24)
+        state_payload = json.dumps({"provider": provider, "portal": portal})
         try:
-            redis_cmd(["SET", f"grocery:oauth_state:{state_token}", provider, "EX", "600"])
+            redis_cmd(["SET", f"grocery:oauth_state:{state_token}", state_payload, "EX", "600"])
         except Exception:
             pass
 

@@ -2273,20 +2273,44 @@
         ? `${state.paymentMethod === "CARD" ? "RuPay / Card" : "UPI"} (Razorpay Verified · ${pMeta.verifiedPaymentId})`
         : `${state.paymentMethod === "CARD" ? "RuPay / Card" : "UPI"} (Razorpay)`;
 
+    const nowMs = Date.now();
+    const isPaid = state.paymentMethod !== "COD";
     const order = {
       orderId: "GRC-" + Math.floor(100000 + Math.random() * 900000),
       placedAt: new Date().toLocaleString("en-IN"),
       customerName: state.user && state.user.name ? state.user.name : "Guest Shopper",
       customerEmail: state.user && state.user.email ? state.user.email : "",
       deliveryAddress: getDeliveryAddressText(),
+      address: getDeliveryAddressText(),
       storeName: store.name,
       city: store.city,
       etaMinutes: store.etaMinutes,
       paymentMethod: payLabel,
+      paymentStatus: isPaid ? "PAID" : "COD",
+      grandTotal: finalPayload.grandTotal,
+      totalUnits: finalPayload.totalUnits,
       razorpayPaymentId: pMeta.verifiedPaymentId || "",
       razorpayOrderId: pMeta.razorpayOrderId || "",
       items: getCartItems(),
       breakdown: finalPayload,
+      deliveryTracking: {
+        claimedByEmail: "",
+        claimedByName: "",
+        claimedAt: "",
+        startedEpochMs: nowMs,
+        slaMinutes: 10,
+        slaDeadlineEpochMs: nowMs + 10 * 60 * 1000,
+        stages: {
+          going_to_shop: { done: false, completedAt: "" },
+          picking_items: { done: false, completedAt: "" },
+          on_way_deliver: { done: false, completedAt: "" },
+          reached_address: { done: false, completedAt: "" },
+          delivered: { done: false, completedAt: "" },
+        },
+        completedCount: 0,
+        totalStages: 5,
+        isDelivered: false,
+      },
     };
 
     state.orders.unshift(order);
@@ -2356,11 +2380,53 @@
       </div>
     `;
 
+    const stageDefs = [
+      { id: "going_to_shop", label: "Going to Shop" },
+      { id: "picking_items", label: "Picking Items" },
+      { id: "on_way_deliver", label: "On Way" },
+      { id: "reached_address", label: "Reached" },
+      { id: "delivered", label: "Delivered" },
+    ];
+
     body.innerHTML =
       lifetimeBanner +
       state.orders
-        .map(
-          (o) => `
+        .map((o) => {
+          const trk = o.deliveryTracking || null;
+          const stMap = (trk && trk.stages) || {};
+          const doneCnt = stageDefs.filter((s) => stMap[s.id] && stMap[s.id].done).length;
+          const isDeliv = Boolean(trk && trk.isDelivered);
+          let etaBadge = "";
+          if (trk && trk.slaDeadlineEpochMs) {
+            if (isDeliv) {
+              etaBadge = `<span class="rule-badge badge-emerald">✅ Delivered</span>`;
+            } else {
+              const secLeft = Math.max(0, Math.floor((Number(trk.slaDeadlineEpochMs) - Date.now()) / 1000));
+              const mm = String(Math.floor(secLeft / 60)).padStart(2, "0");
+              const ss = String(secLeft % 60).padStart(2, "0");
+              etaBadge = `<span class="rule-badge badge-gold">⏱️ ${secLeft > 0 ? `${mm}:${ss} left` : "Arriving soon"}</span>`;
+            }
+          }
+          const stageStrip = trk
+            ? `
+              <div style="margin-top:8px; padding:8px; border-radius:8px; background:var(--bg-soft); border:1px solid var(--border);">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; font-size:11.5px; font-weight:700;">
+                  <span>🛵 Live Delivery Tracker (${doneCnt}/5)${trk.claimedByName ? ` · Rider: ${escapeHtml(trk.claimedByName)}` : ""}</span>
+                  ${etaBadge}
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:5px;">
+                  ${stageDefs
+                    .map((s) => {
+                      const done = Boolean(stMap[s.id] && stMap[s.id].done);
+                      return `<span style="font-size:10.5px; font-weight:700; padding:3px 8px; border-radius:99px; border:1px solid ${done ? "#16A34A" : "var(--border)"}; background:${done ? "#DCFCE7" : "#FFFFFF"}; color:${done ? "#15803D" : "var(--muted-foreground)"};">${done ? "✓ " : ""}${s.label}</span>`;
+                    })
+                    .join("")}
+                </div>
+              </div>
+            `
+            : "";
+
+          return `
         <div class="rule-item">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <strong>${escapeHtml(o.orderId)}</strong>
@@ -2371,9 +2437,10 @@
             ${o.breakdown.totalUnits} items (${SmartFee.formatINR(o.breakdown.itemTotal)}) + Fees ${SmartFee.formatINR(o.breakdown.totalFees)}
             ${o.breakdown.totalSavings > 0 ? ` · <strong style="color:var(--primary);">Saved ${SmartFee.formatINR(o.breakdown.totalSavings)}</strong>` : ""}
           </p>
+          ${stageStrip}
         </div>
-      `
-        )
+      `;
+        })
         .join("");
   }
 

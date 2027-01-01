@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#3D7F5D" />
+  <title>Namma Grocery — Driver &amp; Rider Tracking Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/apna-grocery-logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .portal-gate { min-height: calc(100vh - 76px); display: grid; place-items: center; padding: 24px 16px; background: var(--bg-soft); }
+    .portal-login-card { width: 100%; max-width: 440px; padding: 26px; display: flex; flex-direction: column; gap: 14px; }
+    .gate-step-box { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px; background: var(--bg-soft); display: flex; flex-direction: column; gap: 10px; }
+    .gate-step-box.is-done { border-color: #86EFAC; background: #F0FDF4; }
+    .gate-step-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; }
+    .rider-kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .rider-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .rider-orders-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+    .rider-order-card { padding: 18px; display: flex; flex-direction: column; gap: 12px; border: 1.5px solid var(--border); }
+    .rider-order-card.is-delivered { border-color: #86EFAC; background: #F7FEF9; }
+    .countdown-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
+    .countdown-pill.warn { background: #FEF3C7; color: #B45309; border-color: #FDE68A; }
+    .countdown-pill.overdue { background: #FEE2E2; color: #B91C1C; border-color: #FECACA; }
+    .countdown-pill.done { background: #DCFCE7; color: #15803D; border-color: #86EFAC; }
+    .stage-progress-bar { height: 7px; border-radius: 99px; background: #E5E7EB; overflow: hidden; }
+    .stage-progress-fill { height: 100%; background: linear-gradient(90deg, #16A34A, #22C55E); transition: width 0.25s ease; }
+    .stage-list { display: flex; flex-direction: column; gap: 8px; }
+    .stage-row-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: var(--radius-md); border: 1.5px solid var(--border); background: #FFFFFF; cursor: pointer; text-align: left; font-family: inherit; transition: all 0.15s ease; }
+    .stage-row-btn:hover:not(:disabled) { border-color: var(--primary); background: var(--primary-soft); }
+    .stage-row-btn.is-done { background: #ECFDF5; border-color: #16A34A; color: #14532D; }
+    .stage-row-btn.is-done .stage-check-circle { background: #16A34A; border-color: #16A34A; color: #FFFFFF; }
+    .stage-check-circle { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #CBD5E1; display: grid; place-items: center; font-size: 12px; font-weight: 800; flex-shrink: 0; background: #FFFFFF; }
+    .google-oauth-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px 14px; border-radius: var(--radius-md); border: 1.5px solid var(--border); background: #FFFFFF; color: var(--foreground); font-weight: 700; font-size: 13.5px; text-decoration: none; cursor: pointer; }
+    .google-oauth-btn:hover { border-color: var(--primary); background: var(--primary-soft); }
+    @media (max-width: 640px) { .rider-orders-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-inner">
+      <a href="/" class="brand">
+        <img src="assets/apna-grocery-logo.svg" alt="Namma Grocery Logo" class="brand-logo-img" />
+        <span class="brand-text">
+          <strong>Namma Grocery</strong>
+          <small id="riderHeaderSub">Rider Tracking Portal</small>
+        </span>
+      </a>
+      <div class="header-actions">
+        <a href="/" class="btn-outline-pill" style="text-decoration:none; padding:8px 14px;">← Storefront</a>
+        <button type="button" class="btn-outline-sm" id="riderRefreshBtn" hidden>↻ Refresh Orders</button>
+        <button type="button" class="btn-outline-sm" id="riderLogoutBtn" hidden>Log Out</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Strict Dual-Gate Lock Screen: BOTH Google Sign-In AND Daily Backend Passcode Required -->
+  <main id="riderGate" class="portal-gate">
+    <div class="coss-card portal-login-card">
+      <div>
+        <span class="sf-pill">🛵 DRIVER &amp; RIDER TRACKING</span>
+        <h1 style="font-size:21px; font-weight:800; margin-top:10px;">Rider Verification</h1>
+        <p style="font-size:13px; color:var(--muted-foreground); margin-top:4px;">
+          Complete <strong>both</strong> steps below to unlock live paid-order delivery tracking.
+        </p>
+      </div>
+
+      <div class="gate-step-box" id="riderGoogleStep">
+        <div class="gate-step-head">
+          <span>Step 1 · Google (Gmail) Sign-In</span>
+          <span class="rule-badge badge-gold" id="riderGoogleBadge">Required</span>
+        </div>
+        <div id="riderGoogleSignedOut">
+          <a href="/api/oauth_start?provider=google&amp;portal=rider" class="google-oauth-btn">
+            <span style="font-weight:900; color:#4285F4;">G</span>
+            <span>Sign in with Google</span>
+          </a>
+        </div>
+        <div id="riderGoogleSignedIn" style="font-size:12.5px; color:#166534; font-weight:700;" hidden></div>
+      </div>
+
+      <div class="gate-step-box" id="riderPasscodeStep">
+        <div class="gate-step-head">
+          <span>Step 2 · Today's Daily Rider Passcode</span>
+          <span class="rule-badge badge-gold" id="riderPasscodeBadge">From Admin</span>
+        </div>
+        <p style="font-size:12px; color:var(--muted-foreground);">
+          Ask Namma Grocery Admin for today's auto-generated passcode (rotates daily).
+        </p>
+        <input type="text" id="riderPasscodeInput" class="coss-input" placeholder="e.g. NG-4829" autocomplete="off" style="text-transform:uppercase; font-weight:700; letter-spacing:1px;" />
+      </div>
+
+      <div id="riderGateError" style="font-size:12.5px; color:var(--destructive); font-weight:700;" hidden></div>
+      <button type="button" class="btn-primary" id="riderUnlockBtn" style="width:100%;">Unlock Rider Dashboard →</button>
+    </div>
+  </main>
+
+  <!-- Authenticated Rider Dashboard (Hidden until BOTH Google Auth + Daily Passcode pass) -->
+  <main id="riderDashboard" class="section-band-light" style="min-height:calc(100vh - 76px);" hidden>
+    <div class="container">
+      <div class="rider-kpi-row" id="riderKpiRow"></div>
+
+      <div class="rider-toolbar">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;" id="riderFilterChips">
+          <button type="button" class="coss-chip active" data-rfilter="all">All Paid Orders</button>
+          <button type="button" class="coss-chip" data-rfilter="active">Active / In Progress</button>
+          <button type="button" class="coss-chip" data-rfilter="mine">My Claimed Orders</button>
+          <button type="button" class="coss-chip" data-rfilter="delivered">Delivered ✅</button>
+        </div>
+        <span style="font-size:12px; color:var(--muted-foreground); font-weight:600;" id="riderSyncMeta">Live sync active</span>
+      </div>
+
+      <div class="rider-orders-grid" id="riderOrdersGrid"></div>
+    </div>
+  </main>
+
+  <footer class="footer" style="margin-top:24px; padding:18px 0;">
+    <div class="container footer-kyc-bar" style="border-top:none; padding-top:0; margin-top:0;">
+      <div class="footer-kyc-item"><strong>Business Name:</strong> APNA ENTERPRISES (holds the Namma Grocery company)</div>
+      <div class="footer-kyc-item"><strong>Physical Address:</strong> Hno: 50, 11th Main, 15th Cross, Shantinagar, Bengaluru Urban, 560030</div>
+      <div class="footer-kyc-row">
+        <span><strong>Contact No:</strong> <a href="tel:+917905168944">+917905168944</a></span>
+        <span><strong>Email ID:</strong> <a href="mailto:saurabhsingh4589@gmail.com">saurabhsingh4589@gmail.com</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="rider.js"></script>
+</body>
+</html>
