@@ -81,7 +81,7 @@ class handler(BaseHTTPRequestHandler):
             self._redirect(f"{fail_base}?oauth_setup={urllib.parse.quote(provider)}")
             return
 
-        state_token = secrets.token_urlsafe(24)
+        state_token = f"{portal}__{secrets.token_urlsafe(24)}"
         state_payload = json.dumps({"provider": provider, "portal": portal})
         try:
             redis_cmd(["SET", f"grocery:oauth_state:{state_token}", state_payload, "EX", "600"])

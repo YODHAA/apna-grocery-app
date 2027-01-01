@@ -453,6 +453,11 @@
       }
     });
 
+    document.getElementById("riderPasscodeInput").addEventListener("input", (e) => {
+      state.passcode = e.target.value.trim().toUpperCase();
+      persistState();
+    });
+
     document.getElementById("riderPasscodeInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") document.getElementById("riderUnlockBtn").click();
     });

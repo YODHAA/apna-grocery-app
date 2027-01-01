@@ -437,6 +437,11 @@
       if (ok) showDashboard();
     });
 
+    document.getElementById("invPasscodeInput").addEventListener("input", (e) => {
+      state.shopPasscode = e.target.value.trim().toUpperCase();
+      persistState();
+    });
+
     document.getElementById("invPasscodeInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") document.getElementById("invUnlockBtn").click();
     });
