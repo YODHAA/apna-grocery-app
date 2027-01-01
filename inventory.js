@@ -74,6 +74,14 @@
     return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
+  function getGreetingOfDay() {
+    const h = new Date().getHours();
+    if (h >= 5 && h < 12) return { text: "Good Morning", icon: "☀️" };
+    if (h >= 12 && h < 17) return { text: "Good Afternoon", icon: "🌤️" };
+    if (h >= 17 && h < 22) return { text: "Good Evening", icon: "🌆" };
+    return { text: "Good Night", icon: "🌙" };
+  }
+
   function fmtINR(n) {
     return `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
   }
@@ -312,12 +320,19 @@
     if (!banner || !kpiRow || !wrap) return;
 
     const shop = state.shop || {};
+    const personName = state.googleUser?.name || state.googleUser?.email?.split("@")[0] || "Partner";
+    const g = getGreetingOfDay();
+    banner.style.background = "linear-gradient(135deg, #F0FDF4, #FFFFFF)";
+    banner.style.borderColor = "#86EFAC";
     banner.innerHTML = `
       <div>
-        <span class="rule-badge badge-emerald">✓ VERIFIED PARTNER SHOP</span>
-        <h1 style="font-size:19px; font-weight:800; margin-top:6px;">${esc(shop.shopName || "Partner Shop")}</h1>
-        <p style="font-size:12.5px; color:var(--muted-foreground);">
-          Owner: <strong>${esc(shop.ownerName || "—")}</strong> · ${esc(shop.area || "Bengaluru")} · Signed in: <strong>${esc(state.googleUser?.email || "")}</strong>
+        <div style="font-size:18px; font-weight:800; color:#14532D; margin-bottom:4px;">${g.icon} Hello ${esc(personName)}, ${g.text}!</div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="rule-badge badge-emerald">✓ VERIFIED PARTNER SHOP</span>
+          <strong style="font-size:15px; color:var(--foreground);">${esc(shop.shopName || "Partner Shop")}</strong>
+        </div>
+        <p style="font-size:12.5px; color:var(--muted-foreground); margin-top:4px;">
+          Owner: <strong>${esc(shop.ownerName || "—")}</strong> · ${esc(shop.area || "Bengaluru")} · Logged in as <strong>${esc(state.googleUser?.email || "")}</strong>
         </p>
       </div>
       <div style="text-align:right;">

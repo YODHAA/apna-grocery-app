@@ -78,6 +78,14 @@
     return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
+  function getGreetingOfDay() {
+    const h = new Date().getHours();
+    if (h >= 5 && h < 12) return { text: "Good Morning", icon: "☀️" };
+    if (h >= 12 && h < 17) return { text: "Good Afternoon", icon: "🌤️" };
+    if (h >= 17 && h < 22) return { text: "Good Evening", icon: "🌆" };
+    return { text: "Good Night", icon: "🌙" };
+  }
+
   function fmtTimeShort(iso) {
     if (!iso) return "";
     try {
@@ -154,7 +162,23 @@
     document.getElementById("riderDashboard").hidden = false;
     document.getElementById("riderRefreshBtn").hidden = false;
     document.getElementById("riderLogoutBtn").hidden = false;
-    document.getElementById("riderHeaderSub").textContent = `${state.googleUser?.name || "Rider"} · ${state.dateIst || "Today"}`;
+    const riderName = state.googleUser?.name || state.googleUser?.email?.split("@")[0] || "Rider";
+    const g = getGreetingOfDay();
+    document.getElementById("riderHeaderSub").textContent = `${riderName} · ${state.dateIst || "Today"}`;
+    const greetEl = document.getElementById("riderGreetingBanner");
+    if (greetEl) {
+      greetEl.innerHTML = `
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+          <div>
+            <div style="font-size:18px; font-weight:800; color:#14532D;">${g.icon} Hello ${esc(riderName)}, ${g.text}!</div>
+            <div style="font-size:12.5px; color:var(--muted-foreground); margin-top:2px;">
+              Logged in as <strong>${esc(state.googleUser?.email || "")}</strong> · Verified Rider Portal (${esc(state.dateIst || "Today")})
+            </div>
+          </div>
+          <span class="rule-badge badge-emerald">✓ Active Rider Session</span>
+        </div>
+      `;
+    }
 
     document.querySelectorAll("#riderFilterChips .coss-chip").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.rfilter === state.filter);
