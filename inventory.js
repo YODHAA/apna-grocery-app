@@ -26,6 +26,8 @@
     shop: saved.shop || null,
     items: [],
     summary: { totalSkus: 0, totalQty: 0, totalValue: 0 },
+    segmentHealth: [],
+    dateIst: "",
     searchQuery: saved.searchQuery || "",
     categoryFilter: saved.categoryFilter || "All",
     draft: saved.draft || { itemId: "", name: "", category: "Vegetables", unit: "1 kg", qty: "", pricePerUnit: "" },
@@ -225,6 +227,8 @@
       state.shop = data.shop;
       state.items = data.items || [];
       state.summary = data.summary || { totalSkus: 0, totalQty: 0, totalValue: 0 };
+      if (Array.isArray(data.segmentHealth)) state.segmentHealth = data.segmentHealth;
+      if (data.dateIst) state.dateIst = data.dateIst;
       persistState();
       return true;
     } catch {
@@ -276,6 +280,7 @@
       } else {
         state.items = data.items || [];
         state.summary = data.summary || state.summary;
+        if (Array.isArray(data.segmentHealth)) state.segmentHealth = data.segmentHealth;
         state.draft = { itemId: "", name: "", category: "Vegetables", unit: "1 kg", qty: "", pricePerUnit: "" };
         persistState();
         hydrateFormFromDraft();
@@ -306,6 +311,7 @@
       if (res.ok && data.ok) {
         state.items = data.items || [];
         state.summary = data.summary || state.summary;
+        if (Array.isArray(data.segmentHealth)) state.segmentHealth = data.segmentHealth;
         renderInventory();
       }
     } catch {
@@ -340,6 +346,32 @@
         <code style="font-size:14px; font-weight:800; color:var(--primary); background:var(--primary-soft); padding:4px 10px; border-radius:8px;">${esc(state.shopPasscode)}</code>
       </div>
     `;
+
+    const segCard = document.getElementById("invSegmentHealthCard");
+    if (segCard && Array.isArray(state.segmentHealth) && state.segmentHealth.length > 0) {
+      segCard.hidden = false;
+      const riskySegs = state.segmentHealth.filter((s) => s.status === "risky");
+      const badgeStyle = (st) =>
+        st === "risky"
+          ? "background:#FEF2F2; border:1px solid #FECACA; color:#B91C1C;"
+          : st === "excellent"
+          ? "background:#ECFDF5; border:1px solid #86EFAC; color:#15803D;"
+          : "background:#FFFBEB; border:1px solid #FDE68A; color:#B45309;";
+      const labelTxt = (st) => (st === "risky" ? "🔴 Risky" : st === "excellent" ? "🟢 Excellent" : "🟡 Good");
+      segCard.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+          <strong style="font-size:13.5px;">📊 Daily Segment Stock Health (${esc(state.dateIst || "Today")}) ${riskySegs.length ? `· ${riskySegs.length} Segment(s) Need Urgent Restock` : ""}</strong>
+          <span style="font-size:11.5px; color:var(--muted-foreground);">SKUs &lt; 10 qty are hidden from customers until restocked</span>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          ${state.segmentHealth
+            .map(
+              (s) => `<span style="font-size:11.5px; font-weight:700; padding:4px 9px; border-radius:99px; ${badgeStyle(s.status)}">${labelTxt(s.status)} · ${esc(s.segment)} (${s.riskyCount} risky${s.hiddenCount ? `, ${s.hiddenCount} hidden` : ""})</span>`
+            )
+            .join("")}
+        </div>
+      `;
+    }
 
     kpiRow.innerHTML = `
       <div class="coss-card" style="padding:14px;">

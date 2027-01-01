@@ -18,6 +18,37 @@ import urllib.request
 
 IST = timezone(timedelta(hours=5, minutes=30))
 ADMIN_PASSCODE = os.environ.get("ADMIN_PASSCODE", "ADMIN5050")
+SKU_STOCK_KEY = "grocery:sku_stock"
+
+
+def default_sku_warehouse_qty(sku_id):
+    h = 0
+    for ch in str(sku_id or ""):
+        h = (h * 31 + ord(ch)) & 0xFFFFFFFF
+    return 14 + (h % 82)
+
+
+def decrement_ordered_sku_stock(items):
+    """Auto-decrement available warehouse qty in Upstash Redis when a customer places an order."""
+    if not isinstance(items, list):
+        return
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        sku_id = str(it.get("id") or it.get("skuId") or "").strip()
+        try:
+            ordered_qty = max(0, int(it.get("qty") or 0))
+        except Exception:
+            ordered_qty = 0
+        if not sku_id or ordered_qty <= 0:
+            continue
+        try:
+            raw_cur = redis_cmd(["HGET", SKU_STOCK_KEY, sku_id])
+            cur_qty = int(raw_cur) if raw_cur is not None else default_sku_warehouse_qty(sku_id)
+            next_qty = max(0, cur_qty - ordered_qty)
+            redis_cmd(["HSET", SKU_STOCK_KEY, sku_id, str(next_qty)])
+        except Exception:
+            continue
 
 
 def pick_active_rider():
@@ -178,6 +209,9 @@ class handler(BaseHTTPRequestHandler):
             user_key = f"grocery:orders:user:{email}"
             redis_cmd(["LPUSH", user_key, order_json])
             redis_cmd(["LTRIM", user_key, 0, 49])
+
+            # 3. Auto-decrement SKU warehouse inventory in Redis (hides SKU from UI if total qty < 10)
+            decrement_ordered_sku_stock(order.get("items") or [])
 
             self._send(201, {
                 "ok": True,

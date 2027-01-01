@@ -37,6 +37,9 @@
     catalogQuery: "",
     catalogCategory: "All",
     catalogCompetitor: "All",
+    skuHealthQuery: "",
+    skuHealthSegment: "All",
+    skuHealthBand: "All",
     sim: { storeFormat: "High-Density Hub", cityTier: "All", smallCutoff: 99, freeDeliveryCutoff: 199, nudgeLiftPct: 22 },
   };
 
@@ -949,6 +952,185 @@
     }
   }
 
+  function defaultSkuWarehouseQty(skuId) {
+    let h = 0;
+    const s = String(skuId || "");
+    for (let i = 0; i < s.length; i++) {
+      h = (Math.imul(h, 31) + s.charCodeAt(i)) >>> 0;
+    }
+    return 14 + (h % 82);
+  }
+
+  function renderSkuHealthTab() {
+    const el = document.getElementById("tab-skuhealth");
+    if (!el) return;
+    const inv = state.inventoryOverview || {};
+    const overrides = inv.skuOverrides || {};
+    const supBySku = inv.supplierBySku || {};
+    const segHealth = inv.segmentHealth || [];
+    const dateIst = inv.dateIst || new Date().toISOString().slice(0, 10);
+
+    const rows = PRODUCTS.map((p) => {
+      const wh = overrides[p.id] !== undefined ? Number(overrides[p.id]) : defaultSkuWarehouseQty(p.id);
+      const sup = supBySku[p.id] !== undefined ? Number(supBySku[p.id]) : 0;
+      const total = Math.max(0, wh) + Math.max(0, sup);
+      let band = "good";
+      if (total < 10) band = "hidden";
+      else if (total <= 25) band = "risky";
+      else if (total > 60) band = "excellent";
+      return { id: p.id, name: p.name, category: p.category, weight: p.weight, wh, sup, total, band, visibleOnUi: total >= 10 };
+    });
+
+    const hiddenTotal = rows.filter((r) => r.band === "hidden").length;
+    const riskyTotal = rows.filter((r) => r.band === "risky" || r.band === "hidden").length;
+    const goodTotal = rows.filter((r) => r.band === "good").length;
+    const excTotal = rows.filter((r) => r.band === "excellent").length;
+
+    const q = (state.skuHealthQuery || "").trim().toLowerCase();
+    const filtered = rows.filter((r) => {
+      if (state.skuHealthSegment !== "All" && r.category !== state.skuHealthSegment) return false;
+      if (state.skuHealthBand === "hidden" && r.band !== "hidden") return false;
+      if (state.skuHealthBand === "risky" && r.band !== "risky" && r.band !== "hidden") return false;
+      if (state.skuHealthBand === "good" && r.band !== "good") return false;
+      if (state.skuHealthBand === "excellent" && r.band !== "excellent") return false;
+      if (q && !r.name.toLowerCase().includes(q) && !r.id.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const segBadge = (st) =>
+      st === "risky"
+        ? `<span style="font-size:11px; font-weight:800; padding:3px 9px; border-radius:99px; background:#FEF2F2; border:1px solid #FECACA; color:#B91C1C;">🔴 Risky Stock</span>`
+        : st === "excellent"
+        ? `<span style="font-size:11px; font-weight:800; padding:3px 9px; border-radius:99px; background:#ECFDF5; border:1px solid #86EFAC; color:#15803D;">🟢 Excellent Stock</span>`
+        : `<span style="font-size:11px; font-weight:800; padding:3px 9px; border-radius:99px; background:#FFFBEB; border:1px solid #FDE68A; color:#B45309;">🟡 Good Stock</span>`;
+
+    const rowBandBadge = (b) => {
+      if (b === "hidden") return `<span style="font-size:11px; font-weight:800; padding:2px 8px; border-radius:99px; background:#FEE2E2; color:#B91C1C;">🚫 Hidden (&lt;10)</span>`;
+      if (b === "risky") return `<span style="font-size:11px; font-weight:800; padding:2px 8px; border-radius:99px; background:#FEF2F2; color:#DC2626;">🔴 Risky (10–25)</span>`;
+      if (b === "excellent") return `<span style="font-size:11px; font-weight:800; padding:2px 8px; border-radius:99px; background:#DCFCE7; color:#15803D;">🟢 Excellent (&gt;60)</span>`;
+      return `<span style="font-size:11px; font-weight:800; padding:2px 8px; border-radius:99px; background:#FEF3C7; color:#B45309;">🟡 Good (26–60)</span>`;
+    };
+
+    el.innerHTML = `
+      <div class="admin-kpi-row" style="margin-bottom:16px;">
+        <div class="coss-card" style="padding:14px;"><span style="font-size:11.5px; color:var(--muted-foreground); font-weight:700;">TOTAL TRACKED SKUs</span><strong style="display:block; font-size:24px; margin-top:4px;">${rows.length}</strong><span style="font-size:11px; color:var(--muted-foreground);">Daily snapshot: ${esc(dateIst)}</span></div>
+        <div class="coss-card" style="padding:14px; border-color:#FECACA; background:#FEF2F2;"><span style="font-size:11.5px; color:#B91C1C; font-weight:700;">🔴 RISKY / HIDDEN (&lt;10)</span><strong style="display:block; font-size:24px; margin-top:4px; color:#B91C1C;">${riskyTotal} <span style="font-size:13px;">(${hiddenTotal} hidden)</span></strong></div>
+        <div class="coss-card" style="padding:14px; border-color:#FDE68A; background:#FFFBEB;"><span style="font-size:11.5px; color:#92400E; font-weight:700;">🟡 GOOD STOCK (26–60)</span><strong style="display:block; font-size:24px; margin-top:4px; color:#B45309;">${goodTotal}</strong></div>
+        <div class="coss-card" style="padding:14px; border-color:#86EFAC; background:#ECFDF5;"><span style="font-size:11.5px; color:#166534; font-weight:700;">🟢 EXCELLENT (&gt;60)</span><strong style="display:block; font-size:24px; margin-top:4px; color:#15803D;">${excTotal}</strong></div>
+      </div>
+
+      <div class="coss-card" style="padding:18px; margin-bottom:16px;">
+        <h3 style="font-size:16px; font-weight:800; margin-bottom:10px;">📊 Daily Segment-Wise Stock Health (${esc(dateIst)} IST)</h3>
+        <div class="admin-table-wrap"><table class="admin-table">
+          <thead><tr><th>Segment / Category</th><th>Daily Health</th><th>SKUs</th><th>Hidden (&lt;10)</th><th>🔴 Risky</th><th>🟡 Good</th><th>🟢 Excellent</th><th>Warehouse Qty</th><th>Supplier Uploaded</th><th>Total Available</th></tr></thead>
+          <tbody>
+            ${segHealth
+              .map(
+                (s) => `<tr>
+                  <td><strong>${esc(s.segment)}</strong></td>
+                  <td>${segBadge(s.status)}</td>
+                  <td>${s.totalSkus}</td>
+                  <td style="color:${s.hiddenCount ? "#B91C1C" : "var(--muted-foreground)"}; font-weight:700;">${s.hiddenCount}</td>
+                  <td style="color:#DC2626; font-weight:700;">${s.riskyCount}</td>
+                  <td style="color:#B45309; font-weight:700;">${s.goodCount}</td>
+                  <td style="color:#15803D; font-weight:700;">${s.excellentCount}</td>
+                  <td>${Number(s.warehouseQty || 0).toLocaleString("en-IN")}</td>
+                  <td style="color:var(--primary); font-weight:700;">+${Number(s.supplierQty || 0).toLocaleString("en-IN")}</td>
+                  <td><strong>${Number(s.totalAvailableQty || 0).toLocaleString("en-IN")}</strong></td>
+                </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table></div>
+      </div>
+
+      <div class="coss-card" style="padding:18px;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+          <div>
+            <h3 style="font-size:16px; font-weight:800;">📦 Master SKU Inventory (${filtered.length} matching · showing top 100)</h3>
+            <p style="font-size:12px; color:var(--muted-foreground);">Any SKU with Total Available Qty &lt; 10 is automatically hidden from customers on web &amp; mobile app.</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <input type="search" id="admSkuHealthSearch" class="coss-input" placeholder="Search SKU ID or product..." value="${esc(state.skuHealthQuery)}" style="max-width:210px;" />
+            <select id="admSkuHealthSeg" class="coss-select">
+              <option value="All">All 11 Segments</option>
+              ${CATEGORIES.map((c) => `<option value="${esc(c.name)}" ${state.skuHealthSegment === c.name ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
+            </select>
+            <select id="admSkuHealthBand" class="coss-select">
+              <option value="All" ${state.skuHealthBand === "All" ? "selected" : ""}>All Health Bands</option>
+              <option value="hidden" ${state.skuHealthBand === "hidden" ? "selected" : ""}>🚫 Hidden (&lt;10)</option>
+              <option value="risky" ${state.skuHealthBand === "risky" ? "selected" : ""}>🔴 Risky (&le;25)</option>
+              <option value="good" ${state.skuHealthBand === "good" ? "selected" : ""}>🟡 Good (26–60)</option>
+              <option value="excellent" ${state.skuHealthBand === "excellent" ? "selected" : ""}>🟢 Excellent (&gt;60)</option>
+            </select>
+          </div>
+        </div>
+        <div class="admin-table-wrap"><table class="admin-table">
+          <thead><tr><th>SKU ID</th><th>Product</th><th>Segment</th><th>Warehouse Qty</th><th>Supplier Uploaded</th><th>Total Available</th><th>Customer UI</th><th>Stock Health</th><th>Update Warehouse Qty</th></tr></thead>
+          <tbody>
+            ${filtered
+              .slice(0, 100)
+              .map(
+                (r) => `<tr>
+                  <td><code>${esc(r.id)}</code></td>
+                  <td><strong>${esc(r.name)}</strong><br/><span style="font-size:11px; color:var(--muted-foreground);">${esc(r.weight)}</span></td>
+                  <td>${esc(r.category)}</td>
+                  <td><strong>${r.wh}</strong></td>
+                  <td style="color:var(--primary); font-weight:700;">${r.sup > 0 ? `+${r.sup}` : "0"}</td>
+                  <td><strong style="font-size:14px;">${r.total}</strong></td>
+                  <td>${r.visibleOnUi ? `<span class="rule-badge badge-emerald">Visible</span>` : `<span style="font-size:11px; font-weight:800; color:#B91C1C;">Hidden (&lt;10)</span>`}</td>
+                  <td>${rowBandBadge(r.band)}</td>
+                  <td style="white-space:nowrap;">
+                    <input type="number" min="0" step="1" class="coss-input adm-sku-qty-inp" data-sku="${esc(r.id)}" value="${r.wh}" style="width:74px; display:inline-block; padding:5px 8px;" />
+                    <button type="button" class="btn-outline-sm adm-sku-save-btn" data-sku="${esc(r.id)}">Save</button>
+                  </td>
+                </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table></div>
+      </div>
+    `;
+
+    const sInp = document.getElementById("admSkuHealthSearch");
+    if (sInp) {
+      sInp.addEventListener("input", (e) => { state.skuHealthQuery = e.target.value; renderSkuHealthTab(); });
+    }
+    const segSel = document.getElementById("admSkuHealthSeg");
+    if (segSel) {
+      segSel.addEventListener("change", (e) => { state.skuHealthSegment = e.target.value; renderSkuHealthTab(); });
+    }
+    const bandSel = document.getElementById("admSkuHealthBand");
+    if (bandSel) {
+      bandSel.addEventListener("change", (e) => { state.skuHealthBand = e.target.value; renderSkuHealthTab(); });
+    }
+    el.querySelectorAll(".adm-sku-save-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const skuId = btn.dataset.sku;
+        const inp = el.querySelector(`.adm-sku-qty-inp[data-sku="${skuId}"]`);
+        const newQty = Math.max(0, Number(inp ? inp.value : 0));
+        btn.disabled = true;
+        btn.textContent = "...";
+        try {
+          const res = await fetch("/api/inventory", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "admin_set_sku_stock", passcode: state.passcode, skuId, warehouseQty: newQty }),
+          });
+          const data = await res.json();
+          if (res.ok && data.ok && state.inventoryOverview) {
+            state.inventoryOverview.skuOverrides = data.skuOverrides || {};
+            state.inventoryOverview.segmentHealth = data.segmentHealth || [];
+            renderSkuHealthTab();
+          }
+        } catch {
+          btn.disabled = false;
+          btn.textContent = "Save";
+        }
+      });
+    });
+  }
+
   function renderDashboard() {
     renderKpis();
     renderUsersTab();
@@ -957,12 +1139,13 @@
     renderOrdersTab();
     renderRiderTab();
     renderInventoryTab();
+    renderSkuHealthTab();
     renderRatingsTab();
     renderCatalogAudit();
     renderAdminSimulator();
     // Restore persisted active tab visually
     document.querySelectorAll("#adminTabs [data-atab]").forEach((b) => b.classList.toggle("active", b.dataset.atab === state.activeTab));
-    ["users", "trails", "stats", "orders", "rider", "inventory", "ratings", "catalog", "simulator"].forEach((t) => {
+    ["users", "trails", "stats", "orders", "rider", "inventory", "skuhealth", "ratings", "catalog", "simulator"].forEach((t) => {
       const sec = document.getElementById(`tab-${t}`);
       if (sec) sec.hidden = t !== state.activeTab;
     });
@@ -1049,7 +1232,7 @@
     state.activeTab = btn.dataset.atab;
     localStorage.setItem(ADMIN_TAB_KEY, state.activeTab);
     document.querySelectorAll("#adminTabs [data-atab]").forEach((b) => b.classList.toggle("active", b === btn));
-    ["users", "trails", "stats", "orders", "rider", "inventory", "ratings", "catalog", "simulator"].forEach((t) => {
+    ["users", "trails", "stats", "orders", "rider", "inventory", "skuhealth", "ratings", "catalog", "simulator"].forEach((t) => {
       const sec = document.getElementById(`tab-${t}`);
       if (sec) sec.hidden = t !== state.activeTab;
     });

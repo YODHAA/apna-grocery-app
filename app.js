@@ -472,8 +472,43 @@
     document.getElementById("priceAlertsModalBackdrop").hidden = false;
   }
 
+  const MIN_VISIBLE_SKU_QTY = 10;
+
+  function defaultSkuWarehouseQty(skuId) {
+    let h = 0;
+    const s = String(skuId || "");
+    for (let i = 0; i < s.length; i++) {
+      h = (Math.imul(h, 31) + s.charCodeAt(i)) >>> 0;
+    }
+    return 14 + (h % 82); // 14..95 (> 10 baseline so all current display SKUs stay visible)
+  }
+
+  function getSkuAvailableQty(skuId) {
+    const ov = state.skuStockOverrides || {};
+    const sup = state.supplierStockBySku || {};
+    const wh = ov[skuId] !== undefined ? Number(ov[skuId]) : defaultSkuWarehouseQty(skuId);
+    const sp = sup[skuId] !== undefined ? Number(sup[skuId]) : 0;
+    return Math.max(0, wh) + Math.max(0, sp);
+  }
+
+  async function syncLiveSkuStockFromBackend() {
+    try {
+      const res = await fetch("/api/inventory?action=public_stock");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.ok) {
+        state.skuStockOverrides = data.skuOverrides || {};
+        state.supplierStockBySku = data.supplierBySku || {};
+        renderAll();
+      }
+    } catch {
+      // Static fallback uses defaultSkuWarehouseQty (> 10)
+    }
+  }
+
   function getActiveProducts() {
-    return getProductsForStore(getSelectedStore());
+    // Strictly hide any SKU whose effective available stock (Warehouse + Supplier) is < 10 qty
+    return getProductsForStore(getSelectedStore()).filter((p) => getSkuAvailableQty(p.id) >= MIN_VISIBLE_SKU_QTY);
   }
 
   function getCartItems(storeOverride) {
@@ -2330,7 +2365,7 @@
 
     state.orders.unshift(order);
     saveOrdersForCurrentUser();
-    persistOrderToBackend(order);
+    persistOrderToBackend(order).then(() => syncLiveSkuStockFromBackend());
 
     state.cart = {};
     saveCartForCurrentUser();
@@ -3379,6 +3414,7 @@
   initPwaInstall();
   startPostLoginTimeTracker();
   syncLivePricesFromBackend();
+  syncLiveSkuStockFromBackend();
   syncOrdersFromBackend();
   syncUserStateFromBackend();
   syncRatingsFromBackend();

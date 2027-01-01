@@ -37,6 +37,165 @@ STAGE_IDS = [s["id"] for s in RIDER_STAGES]
 
 SHOPS_KEY = "grocery:inventory:shops"
 ITEMS_KEY = "grocery:inventory:items"
+SKU_STOCK_KEY = "grocery:sku_stock"
+MIN_VISIBLE_QTY = 10
+CATALOG_PATH = os.path.join(os.path.dirname(__file__), "catalog_index.json")
+_CATALOG_CACHE = None
+
+
+def load_catalog_index():
+    global _CATALOG_CACHE
+    if _CATALOG_CACHE is not None:
+        return _CATALOG_CACHE
+    try:
+        with open(CATALOG_PATH, "r", encoding="utf-8") as f:
+            _CATALOG_CACHE = json.load(f)
+    except Exception:
+        _CATALOG_CACHE = []
+    return _CATALOG_CACHE
+
+
+def default_sku_warehouse_qty(sku_id):
+    h = 0
+    for ch in str(sku_id or ""):
+        h = (h * 31 + ord(ch)) & 0xFFFFFFFF
+    return 14 + (h % 82)  # 14..95 (always > 10 baseline)
+
+
+def get_sku_stock_overrides():
+    overrides = {}
+    url, token = get_redis_config()
+    if not url or not token:
+        return overrides
+    try:
+        raw = redis_cmd(["HGETALL", SKU_STOCK_KEY])
+        if isinstance(raw, list):
+            for i in range(0, len(raw) - 1, 2):
+                try:
+                    overrides[str(raw[i])] = max(0, int(raw[i + 1]))
+                except Exception:
+                    continue
+        elif isinstance(raw, dict):
+            for k, v in raw.items():
+                try:
+                    overrides[str(k)] = max(0, int(v))
+                except Exception:
+                    continue
+    except Exception:
+        pass
+    return overrides
+
+
+def _norm_name(s):
+    return re.sub(r"[^a-z0-9]+", " ", str(s or "").lower()).strip()
+
+
+def build_stock_analytics(items):
+    """Merge 1,504-SKU warehouse stock + supplier uploaded stock and compute daily 11-segment health."""
+    catalog = load_catalog_index()
+    overrides = get_sku_stock_overrides()
+
+    # Map supplier uploaded items to matching catalog SKUs (by explicit skuId or normalized name)
+    name_to_sku = {}
+    for p in catalog:
+        nn = _norm_name(p.get("name"))
+        if nn and nn not in name_to_sku:
+            name_to_sku[nn] = p.get("id")
+
+    supplier_by_sku = {}
+    supplier_by_cat = {}
+    for it in items:
+        qty = max(0, int(it.get("qty") or 0))
+        if qty <= 0:
+            continue
+        cat = str(it.get("category") or "Other").strip()
+        supplier_by_cat[cat] = supplier_by_cat.get(cat, 0) + qty
+        sku_id = str(it.get("skuId") or "").strip()
+        if not sku_id:
+            nn = _norm_name(it.get("name"))
+            sku_id = name_to_sku.get(nn, "")
+            if not sku_id and nn:
+                # Partial match for common product names (e.g. "Farm Fresh Tomato" -> tomato SKU)
+                words = [w for w in nn.split() if len(w) >= 4]
+                if words:
+                    for cand_n, cand_id in name_to_sku.items():
+                        if all(w in cand_n for w in words[:2]):
+                            sku_id = cand_id
+                            break
+        if sku_id:
+            supplier_by_sku[sku_id] = supplier_by_sku.get(sku_id, 0) + qty
+
+    seg_map = {}
+    for p in catalog:
+        sku_id = str(p.get("id") or "")
+        cat = str(p.get("category") or "General")
+        wh_qty = overrides.get(sku_id, default_sku_warehouse_qty(sku_id))
+        sup_qty = supplier_by_sku.get(sku_id, 0)
+        tot_qty = wh_qty + sup_qty
+
+        seg = seg_map.setdefault(cat, {
+            "segment": cat,
+            "totalSkus": 0,
+            "hiddenCount": 0,
+            "riskyCount": 0,
+            "goodCount": 0,
+            "excellentCount": 0,
+            "warehouseQty": 0,
+            "supplierQty": 0,
+            "totalAvailableQty": 0,
+        })
+        seg["totalSkus"] += 1
+        seg["warehouseQty"] += wh_qty
+        seg["supplierQty"] += sup_qty
+        seg["totalAvailableQty"] += tot_qty
+        if tot_qty < MIN_VISIBLE_QTY:
+            seg["hiddenCount"] += 1
+            seg["riskyCount"] += 1
+        elif tot_qty <= 25:
+            seg["riskyCount"] += 1
+        elif tot_qty <= 60:
+            seg["goodCount"] += 1
+        else:
+            seg["excellentCount"] += 1
+
+    segment_health = []
+    for seg in seg_map.values():
+        cnt = max(1, seg["totalSkus"])
+        avg_qty = round(seg["totalAvailableQty"] / cnt, 1)
+        risky_pct = round((seg["riskyCount"] / cnt) * 100, 1)
+        if seg["hiddenCount"] > 0 or risky_pct >= 25 or avg_qty <= 30:
+            status = "risky"
+        elif avg_qty >= 55 and seg["riskyCount"] <= max(2, int(cnt * 0.12)):
+            status = "excellent"
+        else:
+            status = "good"
+        seg["avgQty"] = avg_qty
+        seg["riskyPct"] = risky_pct
+        seg["status"] = status
+        segment_health.append(seg)
+
+    order_rank = {"risky": 0, "good": 1, "excellent": 2}
+    segment_health.sort(key=lambda s: (order_rank.get(s["status"], 1), -s["hiddenCount"], -s["riskyCount"], s["segment"]))
+
+    date_str = today_ist_str()
+    try:
+        redis_cmd([
+            "SET",
+            f"grocery:inventory:daily_health:{date_str}",
+            json.dumps({"dateIst": date_str, "segments": segment_health}, ensure_ascii=False),
+            "EX",
+            "604800",
+        ])
+    except Exception:
+        pass
+
+    return {
+        "dateIst": date_str,
+        "minVisibleQty": MIN_VISIBLE_QTY,
+        "skuOverrides": overrides,
+        "supplierBySku": supplier_by_sku,
+        "segmentHealth": segment_health,
+    }
 
 SEED_SHOPS = [
     {
@@ -531,6 +690,17 @@ class handler(BaseHTTPRequestHandler):
             return
 
         # Inventory GET
+        action = (qs.get("action") or [""])[0].strip().lower()
+        if action == "public_stock":
+            _, items, storage = ensure_seeded_store()
+            analytics = build_stock_analytics(items)
+            self._send(200, {
+                "ok": True,
+                "storage": storage,
+                **analytics,
+            })
+            return
+
         if role == "admin":
             if passcode != ADMIN_PASSCODE:
                 self._send(401, {"ok": False, "error": "Unauthorized admin request"})
@@ -548,12 +718,14 @@ class handler(BaseHTTPRequestHandler):
                 ic = dict(i)
                 ic["shopName"] = (shop_map.get(i.get("shopId")) or {}).get("shopName") or i.get("shopId")
                 enriched_items.append(ic)
+            analytics = build_stock_analytics(items)
             self._send(200, {
                 "ok": True,
                 "storage": storage,
                 "shops": enriched_shops,
                 "items": enriched_items,
                 "overallSummary": summarize_items(items),
+                **analytics,
             })
             return
         self._send(400, {"ok": False, "error": "Use POST /api/inventory with Google Sign-In & Shop Passcode."})
@@ -749,6 +921,28 @@ class handler(BaseHTTPRequestHandler):
         action = str(body.get("action") or "").strip().lower()
         shops, items, storage = ensure_seeded_store()
 
+        if action == "admin_set_sku_stock":
+            if str(body.get("passcode") or "").strip() != ADMIN_PASSCODE:
+                self._send(401, {"ok": False, "error": "Unauthorized admin request"})
+                return
+            sku_id = str(body.get("skuId") or "").strip()
+            try:
+                new_qty = max(0, int(body.get("warehouseQty")))
+            except Exception:
+                self._send(400, {"ok": False, "error": "Valid integer warehouseQty required."})
+                return
+            if not sku_id:
+                self._send(400, {"ok": False, "error": "Missing skuId"})
+                return
+            try:
+                redis_cmd(["HSET", SKU_STOCK_KEY, sku_id, str(new_qty)])
+            except Exception as exc:
+                self._send(503, {"ok": False, "error": f"Failed to update SKU stock: {str(exc)[:100]}"})
+                return
+            analytics = build_stock_analytics(items)
+            self._send(200, {"ok": True, "skuId": sku_id, "warehouseQty": new_qty, **analytics})
+            return
+
         if action == "admin_create_shop":
             if str(body.get("passcode") or "").strip() != ADMIN_PASSCODE:
                 self._send(401, {"ok": False, "error": "Unauthorized admin request"})
@@ -798,7 +992,16 @@ class handler(BaseHTTPRequestHandler):
         shop_items = [i for i in items if i.get("shopId") == shop_id]
 
         if action in ("verify", "list_items"):
-            self._send(200, {"ok": True, "storage": storage, "shop": matched_shop, "items": shop_items, "summary": summarize_items(shop_items)})
+            analytics = build_stock_analytics(items)
+            self._send(200, {
+                "ok": True,
+                "storage": storage,
+                "shop": matched_shop,
+                "items": shop_items,
+                "summary": summarize_items(shop_items),
+                "segmentHealth": analytics["segmentHealth"],
+                "dateIst": analytics["dateIst"],
+            })
             return
 
         if action == "upsert_item":
@@ -841,7 +1044,8 @@ class handler(BaseHTTPRequestHandler):
                 self._send(503, {"ok": False, "error": f"Failed to save inventory item: {str(exc)[:100]}"})
                 return
             shop_items = [i for i in items if i.get("shopId") == shop_id]
-            self._send(200, {"ok": True, "item": updated_record, "items": shop_items, "summary": summarize_items(shop_items)})
+            analytics = build_stock_analytics(items)
+            self._send(200, {"ok": True, "item": updated_record, "items": shop_items, "summary": summarize_items(shop_items), "segmentHealth": analytics["segmentHealth"], "dateIst": analytics["dateIst"]})
             return
 
         if action == "delete_item":
@@ -856,7 +1060,8 @@ class handler(BaseHTTPRequestHandler):
                 self._send(503, {"ok": False, "error": f"Failed to delete item: {str(exc)[:100]}"})
                 return
             shop_items = [i for i in items if i.get("shopId") == shop_id]
-            self._send(200, {"ok": True, "items": shop_items, "summary": summarize_items(shop_items)})
+            analytics = build_stock_analytics(items)
+            self._send(200, {"ok": True, "items": shop_items, "summary": summarize_items(shop_items), "segmentHealth": analytics["segmentHealth"], "dateIst": analytics["dateIst"]})
             return
 
         self._send(400, {"ok": False, "error": f"Unsupported action: {action}"})
