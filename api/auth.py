@@ -286,7 +286,7 @@ class handler(BaseHTTPRequestHandler):
             return
 
         # 6. Consume One-Time OAuth Session Token (after Google / Microsoft / Yahoo OAuth callback)
-        if action == "consume_oauth_token":
+        if action in ("consume_oauth_token", "oauth_exchange"):
             tok = str(body.get("token") or "").strip()
             if not tok:
                 self._send(400, {"ok": False, "error": "Missing OAuth token"})

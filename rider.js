@@ -425,7 +425,7 @@
       const res = await fetch("/api/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "oauth_exchange", token }),
+        body: JSON.stringify({ action: "consume_oauth_token", token }),
       });
       const data = await res.json();
       if (res.ok && data.ok && data.user && data.user.email) {
