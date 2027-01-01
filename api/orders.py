@@ -9,13 +9,49 @@ Strict Privacy & Isolation Rules:
 - POST /api/orders                               -> Saves to user's isolated list + Admin ledger
 """
 
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler
 import json
 import os
 import urllib.parse
 import urllib.request
 
+IST = timezone(timedelta(hours=5, minutes=30))
 ADMIN_PASSCODE = os.environ.get("ADMIN_PASSCODE", "ADMIN5050")
+
+
+def pick_active_rider():
+    """Auto-assign least-busy active rider logged into /rider today (IST)."""
+    try:
+        raw_roster = redis_cmd(["HVALS", "grocery:rider:active_roster"]) or []
+        today_str = datetime.now(IST).strftime("%Y-%m-%d")
+        candidates = []
+        for entry in raw_roster:
+            try:
+                r = json.loads(entry)
+                if r.get("email") and r.get("dateIst") == today_str:
+                    candidates.append(r)
+            except Exception:
+                continue
+        if not candidates:
+            return None
+        # Count active (undelivered) orders per rider to balance load
+        active_counts = {c["email"].lower(): 0 for c in candidates}
+        raw_orders = redis_cmd(["LRANGE", "grocery:orders", 0, 99]) or []
+        for o_raw in raw_orders:
+            try:
+                o = json.loads(o_raw)
+                trk = o.get("deliveryTracking") or {}
+                if not trk.get("isDelivered"):
+                    em = str(trk.get("claimedByEmail") or "").strip().lower()
+                    if em in active_counts:
+                        active_counts[em] += 1
+            except Exception:
+                continue
+        candidates.sort(key=lambda c: (active_counts.get(c["email"].lower(), 0), c.get("lastActiveAt") or ""))
+        return candidates[0]
+    except Exception:
+        return None
 
 
 def get_redis_config():
@@ -119,6 +155,20 @@ class handler(BaseHTTPRequestHandler):
                 self._send(401, {"ok": False, "code": "NOT_REGISTERED", "error": "Only registered signed-in users can place orders."})
                 return
 
+            # Auto-assign an active logged-in rider if available so customer sees their real name immediately
+            assigned_rider = pick_active_rider()
+            if assigned_rider:
+                now_iso = datetime.now(IST).isoformat()
+                trk = order.get("deliveryTracking") if isinstance(order.get("deliveryTracking"), dict) else {}
+                if not trk.get("claimedByEmail"):
+                    trk["claimedByEmail"] = assigned_rider["email"]
+                    trk["claimedByName"] = assigned_rider.get("name") or assigned_rider["email"].split("@")[0].title()
+                    trk["claimedAt"] = now_iso
+                    trk["autoAssigned"] = True
+                    order["deliveryTracking"] = trk
+                    order["assignedRiderName"] = trk["claimedByName"]
+                    order["assignedRiderEmail"] = trk["claimedByEmail"]
+
             order_json = json.dumps(order, ensure_ascii=False)
             # 1. Save to Admin global ledger
             redis_cmd(["LPUSH", "grocery:orders", order_json])
@@ -129,6 +179,15 @@ class handler(BaseHTTPRequestHandler):
             redis_cmd(["LPUSH", user_key, order_json])
             redis_cmd(["LTRIM", user_key, 0, 49])
 
-            self._send(201, {"ok": True, "storage": "upstash-redis", "isolated": True, "orderId": order.get("orderId")})
+            self._send(201, {
+                "ok": True,
+                "storage": "upstash-redis",
+                "isolated": True,
+                "orderId": order.get("orderId"),
+                "assignedRider": {
+                    "name": order.get("assignedRiderName") or "",
+                    "email": order.get("assignedRiderEmail") or "",
+                } if order.get("assignedRiderName") else None,
+            })
         except Exception as exc:
             self._send(201, {"ok": True, "storage": "local-fallback", "orderId": order.get("orderId"), "warning": str(exc)})

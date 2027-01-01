@@ -538,10 +538,25 @@
       if (res.ok) {
         const data = await res.json();
         if (data.storage) state.storageMode = data.storage;
+        if (data.assignedRider && data.assignedRider.name) {
+          order.assignedRiderName = data.assignedRider.name;
+          order.assignedRiderEmail = data.assignedRider.email || "";
+          if (order.deliveryTracking) {
+            order.deliveryTracking.claimedByName = data.assignedRider.name;
+            order.deliveryTracking.claimedByEmail = data.assignedRider.email || "";
+          }
+          saveOrdersForCurrentUser();
+          const riderEl = document.getElementById("receiptAssignedRiderName");
+          if (riderEl) {
+            riderEl.textContent = `${data.assignedRider.name} is assigned to deliver your fresh groceries`;
+          }
+        }
+        return data;
       }
     } catch {
       // Saved in localStorage already
     }
+    return null;
   }
 
   /* ---------------- OPTIONAL RATINGS: FETCH & SUBMIT (Upstash Redis + Local Fallback) ---------------- */
@@ -2334,9 +2349,13 @@
         </p>
       </div>
       <div class="delivery-partner-card">
-        <img src="assets/delivery-partner-indian.jpg" alt="Rajesh K." />
+        <img src="assets/delivery-partner-indian.jpg" alt="Assigned Namma Grocery Rider" />
         <div>
-          <strong style="font-size:13.5px;">Rajesh K. is picking your fresh groceries</strong>
+          <strong style="font-size:13.5px;" id="receiptAssignedRiderName">${
+            order.assignedRiderName
+              ? `${escapeHtml(order.assignedRiderName)} is assigned to deliver your fresh groceries`
+              : "Assigning nearest Namma Grocery Rider..."
+          }</strong>
           <div style="font-size:12px; color:var(--primary); font-weight:700;">Arriving in ${order.etaMinutes} mins · ${escapeHtml(order.storeName)}</div>
         </div>
       </div>

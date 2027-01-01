@@ -33,6 +33,8 @@
     dateIst: saved.dateIst || "",
     filter: saved.filter || "all",
     orders: [],
+    riderLedger: null,
+    payoutPerDelivery: 30,
     stagesMeta: DEFAULT_STAGES,
     pollTimer: null,
     countdownTimer: null,
@@ -255,12 +257,14 @@
       }
       if (res.ok && data.ok) {
         state.orders = data.orders || [];
+        if (data.riderLedger) state.riderLedger = data.riderLedger;
+        if (data.payoutPerDelivery) state.payoutPerDelivery = Number(data.payoutPerDelivery);
         if (Array.isArray(data.stagesMeta) && data.stagesMeta.length) {
           state.stagesMeta = data.stagesMeta;
         }
         const meta = document.getElementById("riderSyncMeta");
         if (meta) {
-          meta.textContent = `Synced ${new Date().toLocaleTimeString("en-IN")} · ${state.orders.length} paid order(s)`;
+          meta.textContent = `Synced ${new Date().toLocaleTimeString("en-IN")} · ${state.orders.length} order(s) (Paid + COD)`;
         }
         renderOrders();
       }
@@ -269,7 +273,7 @@
     }
   }
 
-  async function performOrderAction(action, orderId, stageId) {
+  async function performOrderAction(action, orderId, stageId, codConfirmed) {
     try {
       const res = await fetch("/api/rider", {
         method: "POST",
@@ -278,45 +282,95 @@
           action,
           orderId,
           stageId: stageId || "",
+          codConfirmed: Boolean(codConfirmed),
           riderEmail: state.googleUser.email,
           riderName: state.googleUser.name || "",
           passcode: state.passcode,
         }),
       });
       const data = await res.json();
-      if (res.ok && data.ok && data.order) {
+      if (!res.ok) {
+        alert(data.error || "Could not update delivery stage.");
+        renderOrders();
+        return;
+      }
+      if (data.ok && data.order) {
         const idx = state.orders.findIndex((o) => o.orderId === orderId);
         if (idx >= 0) state.orders[idx] = data.order;
+        if (data.riderLedger) state.riderLedger = data.riderLedger;
         renderOrders();
       }
     } catch {
-      // Ignore transient error
+      renderOrders();
     }
   }
 
+  function renderLedgerSummary() {
+    const el = document.getElementById("riderLedgerCard");
+    if (!el) return;
+    const led = state.riderLedger || { lifetime: {}, daily: {} };
+    const todayKey = state.dateIst || new Date().toISOString().slice(0, 10);
+    const day = (led.daily && led.daily[todayKey]) || { trips: 0, totalOrderAmount: 0, prepaidAmount: 0, codAmount: 0, payoutEarned: 0 };
+    const lt = led.lifetime || { trips: 0, totalOrderAmount: 0, prepaidAmount: 0, codAmount: 0, payoutEarned: 0 };
+    const fmt = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+    el.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <div>
+          <strong style="font-size:15px;">📊 My Delivery Ledger (Saved in DB for Operations)</strong>
+          <div style="font-size:12px; color:var(--muted-foreground);">Daily (${esc(todayKey)}) &amp; Lifetime trips, COD cash-in-hand &amp; ₹${state.payoutPerDelivery}/trip payout</div>
+        </div>
+        <span class="rule-badge badge-green">Synced to Upstash Redis</span>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px;">
+        <div style="background:var(--bg-soft); padding:10px 12px; border-radius:10px; border:1px solid var(--border);">
+          <span style="font-size:11px; color:var(--muted-foreground); font-weight:700;">TODAY'S TRIPS</span>
+          <strong style="display:block; font-size:20px; margin-top:2px; color:#15803D;">${day.trips || 0}</strong>
+          <span style="font-size:11px; color:var(--muted-foreground);">Lifetime: ${lt.trips || 0} trips</span>
+        </div>
+        <div style="background:var(--bg-soft); padding:10px 12px; border-radius:10px; border:1px solid var(--border);">
+          <span style="font-size:11px; color:var(--muted-foreground); font-weight:700;">TODAY'S DELIVERED ₹</span>
+          <strong style="display:block; font-size:20px; margin-top:2px;">${fmt(day.totalOrderAmount)}</strong>
+          <span style="font-size:11px; color:var(--muted-foreground);">Lifetime: ${fmt(lt.totalOrderAmount)}</span>
+        </div>
+        <div style="background:#FFFBEB; padding:10px 12px; border-radius:10px; border:1px solid #FDE68A;">
+          <span style="font-size:11px; color:#92400E; font-weight:700;">TODAY'S COD CASH-IN-HAND</span>
+          <strong style="display:block; font-size:20px; margin-top:2px; color:#B45309;">${fmt(day.codAmount)}</strong>
+          <span style="font-size:11px; color:#92400E;">Lifetime COD: ${fmt(lt.codAmount)}</span>
+        </div>
+        <div style="background:#ECFDF5; padding:10px 12px; border-radius:10px; border:1px solid #86EFAC;">
+          <span style="font-size:11px; color:#166534; font-weight:700;">TODAY'S PAYOUT (₹${state.payoutPerDelivery}/TRIP)</span>
+          <strong style="display:block; font-size:20px; margin-top:2px; color:#15803D;">${fmt(day.payoutEarned)}</strong>
+          <span style="font-size:11px; color:#166534;">Lifetime: ${fmt(lt.payoutEarned)}</span>
+        </div>
+      </div>
+    `;
+  }
+
   function renderOrders() {
+    renderLedgerSummary();
     const kpiRow = document.getElementById("riderKpiRow");
     const grid = document.getElementById("riderOrdersGrid");
     if (!kpiRow || !grid) return;
 
-    const totalPaid = state.orders.length;
+    const totalOrders = state.orders.length;
     const delivered = state.orders.filter((o) => o.deliveryTracking?.isDelivered).length;
-    const active = totalPaid - delivered;
+    const active = totalOrders - delivered;
     const mine = state.orders.filter(
       (o) => (o.deliveryTracking?.claimedByEmail || "").toLowerCase() === (state.googleUser?.email || "").toLowerCase()
     ).length;
 
     kpiRow.innerHTML = `
       <div class="coss-card" style="padding:14px;">
-        <span style="font-size:11.5px; color:var(--muted-foreground); font-weight:700;">PAID ORDERS</span>
-        <strong style="display:block; font-size:24px; margin-top:4px;">${totalPaid}</strong>
+        <span style="font-size:11.5px; color:var(--muted-foreground); font-weight:700;">ALL ORDERS (PAID + COD)</span>
+        <strong style="display:block; font-size:24px; margin-top:4px;">${totalOrders}</strong>
       </div>
       <div class="coss-card" style="padding:14px;">
         <span style="font-size:11.5px; color:var(--muted-foreground); font-weight:700;">ACTIVE DELIVERIES</span>
         <strong style="display:block; font-size:24px; margin-top:4px; color:#D97706;">${active}</strong>
       </div>
       <div class="coss-card" style="padding:14px;">
-        <span style="font-size:11.5px; color:var(--muted-foreground); font-weight:700;">CLAIMED BY ME</span>
+        <span style="font-size:11.5px; color:var(--muted-foreground); font-weight:700;">ASSIGNED / CLAIMED BY ME</span>
         <strong style="display:block; font-size:24px; margin-top:4px; color:var(--primary);">${mine}</strong>
       </div>
       <div class="coss-card" style="padding:14px;">
@@ -337,9 +391,9 @@
     if (!filtered.length) {
       grid.innerHTML = `
         <div class="coss-card" style="grid-column:1/-1; padding:28px; text-align:center;">
-          <strong style="font-size:15px;">No paid orders in this view yet</strong>
+          <strong style="font-size:15px;">No orders in this view yet</strong>
           <p style="font-size:13px; color:var(--muted-foreground); margin-top:6px;">
-            Paid customer orders appear here automatically as soon as Razorpay payment is completed.
+            Both Razorpay Paid and Cash on Delivery (COD) orders appear here automatically and persist until Delivered or deleted by Admin.
           </p>
         </div>
       `;
@@ -356,6 +410,8 @@
         const cd = formatCountdown(trk.slaDeadlineEpochMs, trk.isDelivered);
         const isClaimed = Boolean(trk.claimedByEmail);
         const isMine = (trk.claimedByEmail || "").toLowerCase() === myEmail;
+        const isCod = String(o.paymentMode || o.paymentStatus || "").toUpperCase() === "COD";
+        const orderAmt = Number(o.grandTotal || (o.breakdown && o.breakdown.grandTotal) || 0);
         const itemsSummary = Array.isArray(o.items)
           ? o.items.map((it) => `${it.name} ×${it.qty}`).join(", ")
           : `${o.totalUnits || 1} item(s)`;
@@ -366,14 +422,15 @@
               <div>
                 <strong style="font-size:15px;">${esc(o.orderId)}</strong>
                 <div style="font-size:12px; color:var(--muted-foreground); margin-top:2px;">
-                  ${esc(o.customerName || "Customer")} · <strong>₹${Number(o.grandTotal || 0)}</strong> · <span class="rule-badge badge-emerald">PAID</span>
+                  ${esc(o.customerName || "Customer")} · <strong>₹${orderAmt}</strong> ·
+                  ${isCod ? `<span class="rule-badge badge-gold">💵 COD · Collect ₹${orderAmt}</span>` : `<span class="rule-badge badge-emerald">PAID</span>`}
                 </div>
               </div>
               <span class="countdown-pill ${cd.cls}" data-countdown-deadline="${esc(trk.slaDeadlineEpochMs)}" data-countdown-done="${trk.isDelivered ? "1" : "0"}">${esc(cd.text)}</span>
             </div>
 
             <div style="font-size:12px; color:var(--muted-foreground); background:var(--bg-soft); padding:9px 11px; border-radius:var(--radius-sm);">
-              <div><strong>📍 Drop Address:</strong> ${esc(o.address || "Bengaluru")}</div>
+              <div><strong>📍 Drop Address:</strong> ${esc(o.address || o.deliveryAddress || "Bengaluru")}</div>
               <div style="margin-top:4px;"><strong>🧺 Items:</strong> ${esc(itemsSummary)}</div>
             </div>
 
@@ -391,8 +448,19 @@
               !isClaimed
                 ? `<button type="button" class="btn-primary rider-claim-btn" data-order-id="${esc(o.orderId)}" style="width:100%;">🛵 Accept / Claim Order</button>`
                 : `<div style="font-size:11.5px; color:${isMine ? "#15803D" : "var(--muted-foreground)"}; font-weight:700;">
-                     Assigned Rider: ${esc(trk.claimedByName || trk.claimedByEmail)} ${isMine ? "(You)" : ""}
+                     Assigned Rider: ${esc(trk.claimedByName || trk.claimedByEmail)} ${isMine ? "(You)" : ""} ${trk.autoAssigned ? "· Auto-assigned" : ""}
                    </div>`
+            }
+
+            ${
+              isCod && !trk.isDelivered
+                ? `<label style="display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:8px; background:#FFFBEB; border:1px solid #FDE68A; font-size:12px; font-weight:700; color:#92400E; cursor:pointer;">
+                     <input type="checkbox" class="cod-confirm-chk" data-order-id="${esc(o.orderId)}" />
+                     <span>💵 Confirm COD ₹${orderAmt} Cash Collected (required for Delivered)</span>
+                   </label>`
+                : isCod && trk.codCollected
+                ? `<div style="font-size:11.5px; font-weight:700; color:#15803D; background:#ECFDF5; padding:6px 10px; border-radius:8px; border:1px solid #86EFAC;">✓ COD Cash ₹${orderAmt} Collected &amp; Logged in Ledger</div>`
+                : ""
             }
 
             <div class="stage-list">
@@ -401,7 +469,7 @@
                   const stData = stages[st.id] || {};
                   const done = Boolean(stData.done);
                   return `
-                    <button type="button" class="stage-row-btn ${done ? "is-done" : ""}" data-order-id="${esc(o.orderId)}" data-stage-id="${esc(st.id)}" ${done ? "disabled" : ""}>
+                    <button type="button" class="stage-row-btn ${done ? "is-done" : ""}" data-order-id="${esc(o.orderId)}" data-stage-id="${esc(st.id)}" data-is-cod="${isCod ? "1" : "0"}" ${done ? "disabled" : ""}>
                       <span style="display:flex; align-items:center; gap:9px;">
                         <span class="stage-check-circle">${done ? "✓" : i + 1}</span>
                         <span style="font-size:13px; font-weight:700;">${st.icon} ${esc(st.label)}</span>
@@ -509,8 +577,22 @@
       }
       const stageBtn = e.target.closest(".stage-row-btn");
       if (stageBtn && !stageBtn.disabled) {
+        const oid = stageBtn.dataset.orderId;
+        const sid = stageBtn.dataset.stageId;
+        const isCod = stageBtn.dataset.isCod === "1";
+        let codConfirmed = false;
+        if (sid === "delivered" && isCod) {
+          const card = stageBtn.closest(".rider-order-card");
+          const chk = card ? card.querySelector(".cod-confirm-chk") : null;
+          if (chk && !chk.checked) {
+            alert("💵 Please tick 'Confirm COD Cash Collected' before marking this COD order as Delivered.");
+            chk.focus();
+            return;
+          }
+          codConfirmed = true;
+        }
         stageBtn.disabled = true;
-        await performOrderAction("tick_stage", stageBtn.dataset.orderId, stageBtn.dataset.stageId);
+        await performOrderAction("tick_stage", oid, sid, codConfirmed);
       }
     });
   }

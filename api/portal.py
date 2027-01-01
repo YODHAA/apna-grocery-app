@@ -22,6 +22,9 @@ import urllib.request
 IST = timezone(timedelta(hours=5, minutes=30))
 ADMIN_PASSCODE = os.environ.get("ADMIN_PASSCODE", "ADMIN5050")
 SLA_MINUTES = 10
+RIDER_PAYOUT_PER_DELIVERY = 30
+RIDER_ROSTER_KEY = "grocery:rider:active_roster"
+RIDER_LEDGERS_KEY = "grocery:rider:ledgers"
 
 RIDER_STAGES = [
     {"id": "going_to_shop", "label": "Going to Shop (Pickup)", "short": "Going to Shop", "icon": "🛵"},
@@ -151,19 +154,189 @@ def get_or_create_daily_passcode():
     return f"NG-{digits}", date_str
 
 
-def is_paid_order(order):
+def get_payment_mode(order):
     if not isinstance(order, dict):
-        return False
+        return "PAID"
     pay_status = str(order.get("paymentStatus") or "").strip().upper()
     pay_method = str(order.get("paymentMethod") or "").strip().upper()
     rzp_id = str(order.get("razorpayPaymentId") or "").strip()
-    if pay_status in ("PAID", "CAPTURED", "VERIFIED", "SUCCESS"):
-        return True
-    if rzp_id:
-        return True
-    if any(k in pay_method for k in ("UPI", "CARD", "RAZORPAY", "NETBANKING", "WALLET")):
-        return True
-    return False
+    if rzp_id or pay_status in ("PAID", "CAPTURED", "VERIFIED", "SUCCESS"):
+        return "PAID"
+    if pay_status == "COD" or "CASH ON DELIVERY" in pay_method or pay_method == "COD":
+        return "COD"
+    return "PAID"
+
+
+def get_order_total(order):
+    if not isinstance(order, dict):
+        return 0.0
+    if order.get("grandTotal") is not None:
+        try:
+            return round(float(order.get("grandTotal") or 0), 2)
+        except Exception:
+            pass
+    bd = order.get("breakdown")
+    if isinstance(bd, dict) and bd.get("grandTotal") is not None:
+        try:
+            return round(float(bd.get("grandTotal") or 0), 2)
+        except Exception:
+            pass
+    return 0.0
+
+
+def is_trackable_order(order):
+    """Include ALL confirmed orders (both Razorpay Paid AND Cash on Delivery)."""
+    return isinstance(order, dict) and bool(order.get("orderId"))
+
+
+def register_active_rider(rider_email, rider_name):
+    try:
+        rec = {
+            "email": rider_email,
+            "name": rider_name,
+            "dateIst": today_ist_str(),
+            "lastActiveAt": now_ist_iso(),
+        }
+        redis_cmd(["HSET", RIDER_ROSTER_KEY, rider_email, json.dumps(rec)])
+    except Exception:
+        pass
+
+
+def empty_ledger(rider_email, rider_name):
+    return {
+        "riderEmail": rider_email,
+        "riderName": rider_name,
+        "payoutPerDelivery": RIDER_PAYOUT_PER_DELIVERY,
+        "lifetime": {
+            "trips": 0,
+            "totalOrderAmount": 0.0,
+            "prepaidAmount": 0.0,
+            "codAmount": 0.0,
+            "payoutEarned": 0.0,
+        },
+        "daily": {},
+        "deliveredOrderIds": [],
+        "tripsLog": [],
+        "updatedAt": "",
+    }
+
+
+def get_rider_ledger(rider_email, rider_name=""):
+    try:
+        raw = redis_cmd(["HGET", RIDER_LEDGERS_KEY, rider_email])
+        if raw:
+            led = json.loads(raw)
+            if rider_name and not led.get("riderName"):
+                led["riderName"] = rider_name
+            return led
+    except Exception:
+        pass
+    return empty_ledger(rider_email, rider_name or rider_email.split("@")[0].title())
+
+
+def get_all_rider_ledgers():
+    ledgers = []
+    try:
+        raw_vals = redis_cmd(["HVALS", RIDER_LEDGERS_KEY]) or []
+        for entry in raw_vals:
+            try:
+                ledgers.append(json.loads(entry))
+            except Exception:
+                continue
+    except Exception:
+        pass
+    ledgers.sort(key=lambda x: int((x.get("lifetime") or {}).get("trips") or 0), reverse=True)
+    return ledgers
+
+
+def record_delivery_in_ledger(rider_email, rider_name, order, cod_collected):
+    oid = str(order.get("orderId") or "").strip()
+    if not rider_email or not oid:
+        return None
+    led = get_rider_ledger(rider_email, rider_name)
+    if oid in (led.get("deliveredOrderIds") or []):
+        return led
+
+    amount = get_order_total(order)
+    pay_mode = get_payment_mode(order)
+    date_str = today_ist_str()
+    now_iso = now_ist_iso()
+    payout = float(RIDER_PAYOUT_PER_DELIVERY)
+
+    lt = led.setdefault("lifetime", {"trips": 0, "totalOrderAmount": 0.0, "prepaidAmount": 0.0, "codAmount": 0.0, "payoutEarned": 0.0})
+    lt["trips"] = int(lt.get("trips") or 0) + 1
+    lt["totalOrderAmount"] = round(float(lt.get("totalOrderAmount") or 0) + amount, 2)
+    if pay_mode == "COD":
+        lt["codAmount"] = round(float(lt.get("codAmount") or 0) + amount, 2)
+    else:
+        lt["prepaidAmount"] = round(float(lt.get("prepaidAmount") or 0) + amount, 2)
+    lt["payoutEarned"] = round(float(lt.get("payoutEarned") or 0) + payout, 2)
+
+    daily_map = led.setdefault("daily", {})
+    day_rec = daily_map.setdefault(date_str, {"trips": 0, "totalOrderAmount": 0.0, "prepaidAmount": 0.0, "codAmount": 0.0, "payoutEarned": 0.0})
+    day_rec["trips"] = int(day_rec.get("trips") or 0) + 1
+    day_rec["totalOrderAmount"] = round(float(day_rec.get("totalOrderAmount") or 0) + amount, 2)
+    if pay_mode == "COD":
+        day_rec["codAmount"] = round(float(day_rec.get("codAmount") or 0) + amount, 2)
+    else:
+        day_rec["prepaidAmount"] = round(float(day_rec.get("prepaidAmount") or 0) + amount, 2)
+    day_rec["payoutEarned"] = round(float(day_rec.get("payoutEarned") or 0) + payout, 2)
+
+    led.setdefault("deliveredOrderIds", []).append(oid)
+    led["deliveredOrderIds"] = led["deliveredOrderIds"][-300:]
+    led.setdefault("tripsLog", []).insert(0, {
+        "orderId": oid,
+        "customerName": order.get("customerName") or "Customer",
+        "amount": amount,
+        "paymentMode": pay_mode,
+        "codCollected": bool(cod_collected) if pay_mode == "COD" else False,
+        "payout": payout,
+        "dateIst": date_str,
+        "deliveredAt": now_iso,
+    })
+    led["tripsLog"] = led["tripsLog"][:100]
+    led["riderName"] = rider_name or led.get("riderName") or rider_email
+    led["updatedAt"] = now_iso
+
+    try:
+        redis_cmd(["HSET", RIDER_LEDGERS_KEY, rider_email, json.dumps(led, ensure_ascii=False)])
+    except Exception:
+        pass
+    return led
+
+
+def delete_order_from_redis(order_id):
+    """Admin-only: remove order from global grocery:orders and customer's isolated order list."""
+    all_orders = load_all_orders()
+    remaining = []
+    removed_order = None
+    for _, ord_obj in all_orders:
+        if str(ord_obj.get("orderId") or "") == order_id and removed_order is None:
+            removed_order = ord_obj
+        else:
+            remaining.append(ord_obj)
+    if removed_order is None:
+        return False
+    redis_cmd(["DEL", "grocery:orders"])
+    for ord_obj in reversed(remaining):
+        redis_cmd(["LPUSH", "grocery:orders", json.dumps(ord_obj, ensure_ascii=False)])
+
+    cust_email = str(removed_order.get("customerEmail") or "").strip().lower()
+    if cust_email:
+        user_key = f"grocery:orders:user:{cust_email}"
+        raw_u = redis_cmd(["LRANGE", user_key, 0, 49]) or []
+        u_rem = []
+        for entry in raw_u:
+            try:
+                u_obj = json.loads(entry)
+                if str(u_obj.get("orderId") or "") != order_id:
+                    u_rem.append(u_obj)
+            except Exception:
+                continue
+        redis_cmd(["DEL", user_key])
+        for u_obj in reversed(u_rem):
+            redis_cmd(["LPUSH", user_key, json.dumps(u_obj, ensure_ascii=False)])
+    return True
 
 
 def ensure_tracking_shape(order):
@@ -181,9 +354,10 @@ def ensure_tracking_shape(order):
     sla_minutes = int(trk.get("slaMinutes") or SLA_MINUTES)
     deadline_ms = int(trk.get("slaDeadlineEpochMs") or (started_ms + sla_minutes * 60 * 1000))
     return {
-        "claimedByEmail": trk.get("claimedByEmail") or "",
-        "claimedByName": trk.get("claimedByName") or "",
+        "claimedByEmail": trk.get("claimedByEmail") or order.get("assignedRiderEmail") or "",
+        "claimedByName": trk.get("claimedByName") or order.get("assignedRiderName") or "",
         "claimedAt": trk.get("claimedAt") or "",
+        "autoAssigned": bool(trk.get("autoAssigned")),
         "startedEpochMs": started_ms,
         "slaMinutes": sla_minutes,
         "slaDeadlineEpochMs": deadline_ms,
@@ -191,6 +365,9 @@ def ensure_tracking_shape(order):
         "completedCount": completed_count,
         "totalStages": len(STAGE_IDS),
         "isDelivered": norm_stages["delivered"]["done"],
+        "codCollected": bool(trk.get("codCollected")),
+        "codCollectedAmount": float(trk.get("codCollectedAmount") or 0),
+        "codCollectedAt": trk.get("codCollectedAt") or "",
         "updatedAt": trk.get("updatedAt") or "",
     }
 
@@ -328,22 +505,26 @@ class handler(BaseHTTPRequestHandler):
                     self._send(401, {"ok": False, "error": "Unauthorized admin request"})
                     return
                 daily_code, date_str = get_or_create_daily_passcode()
-                paid_orders = []
+                all_trackable = []
                 try:
                     for _, ord_obj in load_all_orders():
-                        if is_paid_order(ord_obj):
+                        if is_trackable_order(ord_obj):
                             ord_copy = dict(ord_obj)
+                            ord_copy["paymentMode"] = get_payment_mode(ord_copy)
+                            ord_copy["grandTotal"] = get_order_total(ord_copy)
                             ord_copy["deliveryTracking"] = ensure_tracking_shape(ord_copy)
-                            paid_orders.append(ord_copy)
+                            all_trackable.append(ord_copy)
                 except Exception:
-                    paid_orders = []
+                    all_trackable = []
                 self._send(200, {
                     "ok": True,
                     "dailyPasscode": daily_code,
                     "dateIst": date_str,
                     "slaMinutes": SLA_MINUTES,
+                    "payoutPerDelivery": RIDER_PAYOUT_PER_DELIVERY,
                     "stagesMeta": RIDER_STAGES,
-                    "paidOrders": paid_orders,
+                    "paidOrders": all_trackable,
+                    "riderLedgers": get_all_rider_ledgers(),
                 })
                 return
             self._send(400, {"ok": False, "error": "Use POST /api/rider with Google Sign-In & daily passcode."})
@@ -395,6 +576,20 @@ class handler(BaseHTTPRequestHandler):
 
     def _handle_rider_post(self, body):
         action = str(body.get("action") or "").strip().lower()
+
+        # Admin-only order deletion (orders otherwise persist on Rider screen until Delivered or Admin Delete)
+        if action == "admin_delete_order":
+            if str(body.get("passcode") or "").strip() != ADMIN_PASSCODE:
+                self._send(401, {"ok": False, "error": "Unauthorized admin request"})
+                return
+            oid = str(body.get("orderId") or "").strip()
+            if not oid:
+                self._send(400, {"ok": False, "error": "Missing orderId"})
+                return
+            deleted = delete_order_from_redis(oid)
+            self._send(200, {"ok": deleted, "orderId": oid, "error": "" if deleted else "Order not found"})
+            return
+
         rider_email = str(body.get("riderEmail") or "").strip().lower()
         rider_name = str(body.get("riderName") or "").strip()[:60] or (rider_email.split("@")[0].title() if "@" in rider_email else "Rider")
         supplied_code = str(body.get("passcode") or "").strip().upper()
@@ -408,27 +603,50 @@ class handler(BaseHTTPRequestHandler):
             self._send(401, {"ok": False, "code": "INVALID_DAILY_PASSCODE", "error": f"Invalid or expired daily rider passcode for {date_str}. Please get today's code from Admin."})
             return
 
+        # Keep this verified rider in today's active roster for checkout auto-assignment
+        register_active_rider(rider_email, rider_name)
+
         if action == "verify":
-            self._send(200, {"ok": True, "dateIst": date_str, "riderEmail": rider_email, "riderName": rider_name, "slaMinutes": SLA_MINUTES, "stagesMeta": RIDER_STAGES})
+            self._send(200, {
+                "ok": True,
+                "dateIst": date_str,
+                "riderEmail": rider_email,
+                "riderName": rider_name,
+                "slaMinutes": SLA_MINUTES,
+                "payoutPerDelivery": RIDER_PAYOUT_PER_DELIVERY,
+                "stagesMeta": RIDER_STAGES,
+                "riderLedger": get_rider_ledger(rider_email, rider_name),
+            })
             return
 
         if action == "orders":
-            paid_orders = []
+            trackable_orders = []
             try:
                 for _, ord_obj in load_all_orders():
-                    if is_paid_order(ord_obj):
+                    if is_trackable_order(ord_obj):
                         ord_copy = dict(ord_obj)
+                        ord_copy["paymentMode"] = get_payment_mode(ord_copy)
+                        ord_copy["grandTotal"] = get_order_total(ord_copy)
                         ord_copy["deliveryTracking"] = ensure_tracking_shape(ord_copy)
-                        paid_orders.append(ord_copy)
+                        trackable_orders.append(ord_copy)
             except Exception as exc:
-                self._send(503, {"ok": False, "error": f"Unable to load paid orders: {str(exc)[:100]}"})
+                self._send(503, {"ok": False, "error": f"Unable to load orders: {str(exc)[:100]}"})
                 return
-            self._send(200, {"ok": True, "dateIst": date_str, "slaMinutes": SLA_MINUTES, "stagesMeta": RIDER_STAGES, "orders": paid_orders})
+            self._send(200, {
+                "ok": True,
+                "dateIst": date_str,
+                "slaMinutes": SLA_MINUTES,
+                "payoutPerDelivery": RIDER_PAYOUT_PER_DELIVERY,
+                "stagesMeta": RIDER_STAGES,
+                "orders": trackable_orders,
+                "riderLedger": get_rider_ledger(rider_email, rider_name),
+            })
             return
 
         if action in ("claim", "tick_stage"):
             order_id = str(body.get("orderId") or "").strip()
             stage_id = str(body.get("stageId") or "").strip()
+            cod_confirmed = bool(body.get("codConfirmed"))
             if not order_id:
                 self._send(400, {"ok": False, "error": "Missing orderId"})
                 return
@@ -447,13 +665,21 @@ class handler(BaseHTTPRequestHandler):
             if target_ord is None:
                 self._send(404, {"ok": False, "error": f"Order {order_id} not found."})
                 return
-            if not is_paid_order(target_ord):
-                self._send(400, {"ok": False, "error": "Only paid orders can be tracked by riders."})
-                return
 
+            pay_mode = get_payment_mode(target_ord)
+            order_total = get_order_total(target_ord)
             now_iso = now_ist_iso()
             now_ms = int(now_ist().timestamp() * 1000)
             trk = ensure_tracking_shape(target_ord)
+            was_delivered = bool(trk["isDelivered"])
+
+            if action == "tick_stage" and stage_id == "delivered" and pay_mode == "COD" and not cod_confirmed and not was_delivered:
+                self._send(400, {
+                    "ok": False,
+                    "code": "COD_CONFIRM_REQUIRED",
+                    "error": f"Please confirm COD cash ₹{order_total} collected before marking Delivered.",
+                })
+                return
 
             if action == "claim":
                 if not trk["claimedByEmail"]:
@@ -480,16 +706,41 @@ class handler(BaseHTTPRequestHandler):
                 if trk["isDelivered"]:
                     target_ord["status"] = "Delivered"
                     target_ord["deliveredAt"] = now_iso
+                    if pay_mode == "COD":
+                        trk["codCollected"] = True
+                        trk["codCollectedAmount"] = order_total
+                        trk["codCollectedAt"] = now_iso
 
+            target_ord["assignedRiderName"] = trk["claimedByName"]
+            target_ord["assignedRiderEmail"] = trk["claimedByEmail"]
+            target_ord["paymentMode"] = pay_mode
+            target_ord["grandTotal"] = order_total
             target_ord["deliveryTracking"] = trk
+
+            updated_ledger = None
+            if trk["isDelivered"] and not was_delivered:
+                updated_ledger = record_delivery_in_ledger(
+                    trk["claimedByEmail"] or rider_email,
+                    trk["claimedByName"] or rider_name,
+                    target_ord,
+                    trk["codCollected"],
+                )
+            else:
+                updated_ledger = get_rider_ledger(rider_email, rider_name)
+
             try:
-                redis_cmd(["LSET", "grocery:orders", target_idx, json.dumps(target_ord)])
+                redis_cmd(["LSET", "grocery:orders", target_idx, json.dumps(target_ord, ensure_ascii=False)])
                 sync_order_to_user_list(target_ord)
             except Exception as exc:
                 self._send(503, {"ok": False, "error": f"Failed to persist stage update: {str(exc)[:100]}"})
                 return
 
-            self._send(200, {"ok": True, "order": target_ord, "tracking": trk})
+            self._send(200, {
+                "ok": True,
+                "order": target_ord,
+                "tracking": trk,
+                "riderLedger": updated_ledger,
+            })
             return
 
         self._send(400, {"ok": False, "error": f"Unsupported action: {action}"})

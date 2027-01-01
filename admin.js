@@ -701,7 +701,10 @@
       el.innerHTML = `<div class="coss-card" style="padding:18px;">Loading today's backend-generated Rider Passcode &amp; live deliveries...</div>`;
       return;
     }
-    const paidOrders = ro.paidOrders || [];
+    const allOrders = ro.paidOrders || [];
+    const ledgers = ro.riderLedgers || [];
+    const todayKey = ro.dateIst || new Date().toISOString().slice(0, 10);
+    const fmt = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
     const stagesMeta = ro.stagesMeta || [
       { id: "going_to_shop", short: "Going to Shop" },
       { id: "picking_items", short: "Picking Items" },
@@ -714,7 +717,7 @@
       <div class="coss-card" style="padding:18px; margin-bottom:16px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
         <div>
           <span class="rule-badge badge-emerald">AUTO-GENERATED DAILY (IST)</span>
-          <h3 style="font-size:17px; font-weight:800; margin-top:6px;">Today's Rider Passcode (${esc(ro.dateIst || "Today")})</h3>
+          <h3 style="font-size:17px; font-weight:800; margin-top:6px;">Today's Rider Passcode (${esc(todayKey)})</h3>
           <p style="font-size:12.5px; color:var(--muted-foreground); margin-top:2px;">
             Share this code with verified riders. Riders must complete <strong>Google Sign-In + Today's Passcode</strong> on <a href="/rider" target="_blank" style="color:var(--primary); font-weight:700;">/rider ↗</a>.
           </p>
@@ -725,18 +728,49 @@
         </div>
       </div>
 
-      <div class="coss-card" style="padding:18px;">
-        <h3 style="font-size:16px; font-weight:800; margin-bottom:10px;">Live Paid Orders — 5-Stage Rider Tracking (${paidOrders.length})</h3>
+      <div class="coss-card" style="padding:18px; margin-bottom:16px;">
+        <h3 style="font-size:16px; font-weight:800; margin-bottom:10px;">📊 Rider Daily &amp; Lifetime Delivery Ledger (DB Ops Metrics · ₹${ro.payoutPerDelivery || 30}/Trip)</h3>
         ${
-          paidOrders.length === 0
-            ? `<p style="font-size:13px; color:var(--muted-foreground);">No paid orders yet. Completed Razorpay orders will appear here &amp; on /rider automatically.</p>`
+          ledgers.length === 0
+            ? `<p style="font-size:13px; color:var(--muted-foreground);">No completed deliveries recorded yet. Completed trips (Prepaid + COD cash-in-hand + ₹30 payout) will accumulate here automatically.</p>`
             : `<div class="admin-table-wrap"><table class="admin-table">
-                <thead><tr><th>Order ID</th><th>Customer &amp; Total</th><th>Assigned Rider</th><th>5-Stage Progress</th><th>Status</th></tr></thead>
+                <thead><tr><th>Rider</th><th>Today Trips</th><th>Today Delivered ₹</th><th>Today COD Cash-in-Hand</th><th>Today Payout</th><th>Lifetime Trips</th><th>Lifetime Value ₹</th><th>Lifetime Payout</th></tr></thead>
                 <tbody>
-                  ${paidOrders
+                  ${ledgers
+                    .map((l) => {
+                      const d = (l.daily && l.daily[todayKey]) || { trips: 0, totalOrderAmount: 0, codAmount: 0, payoutEarned: 0 };
+                      const lt = l.lifetime || { trips: 0, totalOrderAmount: 0, codAmount: 0, payoutEarned: 0 };
+                      return `<tr>
+                        <td><strong>${esc(l.riderName || l.riderEmail)}</strong><br/><span style="font-size:11px; color:var(--muted-foreground);">${esc(l.riderEmail)}</span></td>
+                        <td><strong>${d.trips || 0}</strong></td>
+                        <td>${fmt(d.totalOrderAmount)}</td>
+                        <td style="color:#B45309; font-weight:700;">${fmt(d.codAmount)}</td>
+                        <td style="color:#15803D; font-weight:700;">${fmt(d.payoutEarned)}</td>
+                        <td><strong>${lt.trips || 0}</strong></td>
+                        <td>${fmt(lt.totalOrderAmount)}</td>
+                        <td style="color:#15803D; font-weight:800;">${fmt(lt.payoutEarned)}</td>
+                      </tr>`;
+                    })
+                    .join("")}
+                </tbody>
+              </table></div>`
+        }
+      </div>
+
+      <div class="coss-card" style="padding:18px;">
+        <h3 style="font-size:16px; font-weight:800; margin-bottom:10px;">Live Orders (Paid &amp; COD) — 5-Stage Rider Tracking (${allOrders.length})</h3>
+        ${
+          allOrders.length === 0
+            ? `<p style="font-size:13px; color:var(--muted-foreground);">No customer orders yet. Completed Razorpay &amp; COD orders persist here &amp; on /rider until Delivered or deleted by Admin.</p>`
+            : `<div class="admin-table-wrap"><table class="admin-table">
+                <thead><tr><th>Order ID</th><th>Customer, Mode &amp; Total</th><th>Assigned Rider</th><th>5-Stage Progress</th><th>Status &amp; Action</th></tr></thead>
+                <tbody>
+                  ${allOrders
                     .map((o) => {
                       const trk = o.deliveryTracking || {};
                       const st = trk.stages || {};
+                      const isCod = String(o.paymentMode || o.paymentStatus || "").toUpperCase() === "COD";
+                      const amt = Number(o.grandTotal || (o.breakdown && o.breakdown.grandTotal) || 0);
                       const pills = stagesMeta
                         .map((s) => {
                           const done = Boolean(st[s.id] && st[s.id].done);
@@ -745,10 +779,13 @@
                         .join("");
                       return `<tr>
                         <td><strong>${esc(o.orderId)}</strong><br/><span style="font-size:11px; color:var(--muted-foreground);">${esc(o.placedAt || "")}</span></td>
-                        <td><strong>${esc(o.customerName || "Customer")}</strong><br/><span style="font-size:11.5px; color:var(--primary); font-weight:700;">₹${Number(o.grandTotal || (o.breakdown && o.breakdown.grandTotal) || 0)}</span></td>
-                        <td>${trk.claimedByName ? `<strong>${esc(trk.claimedByName)}</strong><br/><span style="font-size:11px; color:var(--muted-foreground);">${esc(trk.claimedByEmail)}</span>` : `<span style="color:var(--muted-foreground);">Unclaimed</span>`}</td>
+                        <td><strong>${esc(o.customerName || "Customer")}</strong><br/><span style="font-size:11.5px; color:var(--primary); font-weight:700;">₹${amt}</span> ${isCod ? `<span class="rule-badge badge-gold" style="font-size:10px;">COD</span>` : `<span class="rule-badge badge-emerald" style="font-size:10px;">PAID</span>`}</td>
+                        <td>${trk.claimedByName ? `<strong>${esc(trk.claimedByName)}</strong><br/><span style="font-size:11px; color:var(--muted-foreground);">${esc(trk.claimedByEmail)}</span>` : `<span style="color:var(--muted-foreground);">Unassigned</span>`}</td>
                         <td>${pills}</td>
-                        <td>${trk.isDelivered ? `<span class="rule-badge badge-emerald">Delivered ✅</span>` : `<span class="rule-badge badge-gold">${Number(trk.completedCount || 0)}/5 Active</span>`}</td>
+                        <td style="white-space:nowrap;">
+                          ${trk.isDelivered ? `<span class="rule-badge badge-emerald">Delivered ✅</span>` : `<span class="rule-badge badge-gold">${Number(trk.completedCount || 0)}/5 Active</span>`}
+                          <button type="button" class="btn-outline-sm adm-del-order-btn" data-order-id="${esc(o.orderId)}" style="color:var(--destructive); margin-left:6px;">🗑️ Delete</button>
+                        </td>
                       </tr>`;
                     })
                     .join("")}
@@ -766,6 +803,24 @@
         setTimeout(() => { copyBtn.textContent = "📋 Copy"; }, 1800);
       });
     }
+
+    el.querySelectorAll(".adm-del-order-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const oid = btn.dataset.orderId;
+        if (!confirm(`Permanently delete order ${oid} from Admin & Rider screens?`)) return;
+        btn.disabled = true;
+        try {
+          await fetch("/api/rider", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "admin_delete_order", passcode: state.passcode, orderId: oid }),
+          });
+          await loadAdminData();
+        } catch {
+          btn.disabled = false;
+        }
+      });
+    });
   }
 
   function renderInventoryTab() {
