@@ -239,7 +239,7 @@ class handler(BaseHTTPRequestHandler):
                     "code": "NOT_REGISTERED",
                     "provider": provider,
                     "email": email,
-                    "error": f"Not yet registered! {email} has not signed up on Apna Grocery yet. Please complete Sign Up first.",
+                    "error": f"Not yet registered! {email} has not signed up on Namma Grocery yet. Please complete Sign Up first.",
                 })
                 return
 

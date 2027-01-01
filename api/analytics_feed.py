@@ -1,7 +1,7 @@
 """
 Vercel Python Serverless Function — Public Open Analytics, Ratings & Citation Feed API
 Designed so external companies, researchers, journalists, BI tools, and AI/search engines
-can cite and analyze Apna Grocery's live ratings, anonymized positive testimonials,
+can cite and analyze Namma Grocery's live ratings, anonymized positive testimonials,
 and 7-competitor Indian grocery price benchmarks (CC BY 4.0, Zero PII).
 
 Endpoints:
@@ -145,7 +145,7 @@ def build_analytics_snapshot():
                 "author": anonymize_name(r.get("customerName")),
                 "stars": int(r["stars"]),
                 "tag": r.get("tag") or "Verified Customer",
-                "comment": (r.get("comment") or "").strip() or f"Rated {r['stars']}/5 on Apna Grocery.",
+                "comment": (r.get("comment") or "").strip() or f"Rated {r['stars']}/5 on Namma Grocery.",
                 "createdAt": r.get("createdAt") or date_str,
             })
 
@@ -205,20 +205,20 @@ def build_analytics_snapshot():
 
     # 4. Ready-to-Use Citation Strings (APA, Markdown, BibTeX)
     apa_citation = (
-        f"Apna Grocery India. ({now_ist.year}). Apna Grocery Smart Fee Ratings & 7-Platform Indian Grocery Price Benchmark Dataset "
+        f"Namma Grocery India. ({now_ist.year}). Namma Grocery Smart Fee Ratings & 7-Platform Indian Grocery Price Benchmark Dataset "
         f"[Live JSON/CSV/RSS Feed, {len(catalog)} SKUs]. Retrieved {date_str}, from {FEED_URL}"
     )
-    md_citation = f"[Apna Grocery Live Price & Ratings Feed ({date_str})]({FEED_URL}) — CC BY 4.0"
+    md_citation = f"[Namma Grocery Live Price & Ratings Feed ({date_str})]({FEED_URL}) — CC BY 4.0"
 
     # 5. Schema.org JSON-LD block for Search Engines, Google Dataset Search & AI Citations
     json_ld = {
         "@context": "https://schema.org",
         "@type": "Dataset",
-        "name": "Apna Grocery India — Live Ratings & 7-Competitor Grocery Price Benchmark Feed",
+        "name": "Namma Grocery India — Live Ratings & 7-Competitor Grocery Price Benchmark Feed",
         "description": "Open, zero-PII Indian quick-commerce dataset tracking 569 SKUs across 11 categories compared against Zepto, Swiggy Instamart, Amazon Fresh, Blinkit, JioMart, BigBasket & Country Delight, alongside verified customer ratings.",
         "url": SITE_URL,
         "license": "https://creativecommons.org/licenses/by/4.0/",
-        "creator": {"@type": "Organization", "name": "Apna Grocery India", "url": SITE_URL},
+        "creator": {"@type": "Organization", "name": "Namma Grocery India", "url": SITE_URL},
         "dateModified": now_ist.isoformat(),
         "distribution": [
             {"@type": "DataDownload", "encodingFormat": "application/json", "contentUrl": FEED_URL},
@@ -230,7 +230,7 @@ def build_analytics_snapshot():
 
     return {
         "schemaVersion": "1.0",
-        "publisher": "Apna Grocery India",
+        "publisher": "Namma Grocery India",
         "canonicalUrl": SITE_URL,
         "feedUrls": {
             "json": FEED_URL,
@@ -320,7 +320,7 @@ def render_rss(snapshot):
     items_xml = []
     for t in snapshot["ratingsAnalytics"]["verifiedPositiveTestimonials"][:15]:
         title = f"{t['stars']}★ Customer Testimonial — {t['tag']} ({t['author']})"
-        desc = f"{t['comment']} — Verified rating on Apna Grocery ({SITE_URL})."
+        desc = f"{t['comment']} — Verified rating on Namma Grocery ({SITE_URL})."
         items_xml.append(
             f"    <item>\n"
             f"      <title>{xml_escape(title)}</title>\n"
@@ -345,7 +345,7 @@ def render_rss(snapshot):
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<rss version="2.0">\n'
         "  <channel>\n"
-        "    <title>Apna Grocery India — Verified Testimonials &amp; Live Price Feed</title>\n"
+        "    <title>Namma Grocery India — Verified Testimonials &amp; Live Price Feed</title>\n"
         f"    <link>{xml_escape(SITE_URL)}</link>\n"
         "    <description>Open CC BY 4.0 feed of verified Indian shopper ratings and 6-hour live grocery price movements across 7 platforms.</description>\n"
         "    <language>en-IN</language>\n"

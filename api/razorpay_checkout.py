@@ -3,7 +3,7 @@ Vercel Python Serverless Function — Tamper-Proof, Amount-Locked Razorpay Check
 
 Why this replaces static `rzp.io` links:
 - Static Razorpay links allow customers to type/edit any amount.
-- This endpoint recomputes the exact Apna Grocery Smart Fee Grand Total SERVER-SIDE from
+- This endpoint recomputes the exact Namma Grocery Smart Fee Grand Total SERVER-SIDE from
   `api/catalog_index.json` + Upstash Redis live price overrides (`grocery:live_prices`),
   then creates EITHER:
     1) A Razorpay Order (`POST /v1/orders`) for in-page Razorpay Standard Checkout (`checkout.js`), OR
@@ -172,7 +172,7 @@ class handler(BaseHTTPRequestHandler):
         cust_email = str(customer.get("email") or "").strip().lower()[:100]
         if not cust_email or "@" not in cust_email:
             self._send(401, {
-                "error": "Login required before checkout. Please sign in with your registered Apna Grocery account.",
+                "error": "Login required before checkout. Please sign in with your registered Namma Grocery account.",
                 "code": "AUTH_REQUIRED",
             })
             return
@@ -212,7 +212,7 @@ class handler(BaseHTTPRequestHandler):
 
         mode = (body.get("mode") or "checkout").strip().lower()
         customer = body.get("customer") or {}
-        cust_name = str(customer.get("name") or "Apna Grocery Customer").strip()[:80]
+        cust_name = str(customer.get("name") or "Namma Grocery Customer").strip()[:80]
         cust_email = str(customer.get("email") or "").strip()[:100]
         raw_phone = "".join(ch for ch in str(customer.get("contact") or "") if ch.isdigit())
         cust_contact = f"+91{raw_phone[-10:]}" if len(raw_phone) >= 10 else ""
@@ -229,13 +229,13 @@ class handler(BaseHTTPRequestHandler):
                     "currency": "INR",
                     "accept_partial": False,  # Strictly locks checkout amount — non-editable!
                     "reference_id": receipt_ref,
-                    "description": f"Apna Grocery Order ({calc['totalUnits']} items) — Exact Smart Fee Total",
+                    "description": f"Namma Grocery Order ({calc['totalUnits']} items) — Exact Smart Fee Total",
                     "callback_url": f"{origin}/?rzp_link_callback=1",
                     "callback_method": "get",
                     "notify": {"sms": False, "email": False},
                     "reminder_enable": False,
                     "notes": {
-                        "store": "Apna Grocery",
+                        "store": "Namma Grocery",
                         "item_total_inr": str(calc["itemTotal"]),
                         "fees_inr": str(calc["totalFees"]),
                         "grand_total_inr": str(calc["grandTotal"]),
@@ -289,7 +289,7 @@ class handler(BaseHTTPRequestHandler):
                 "currency": "INR",
                 "receipt": receipt_ref[:40],
                 "notes": {
-                    "store": "Apna Grocery",
+                    "store": "Namma Grocery",
                     "units": str(calc["totalUnits"]),
                     "grand_total_inr": str(calc["grandTotal"]),
                 },

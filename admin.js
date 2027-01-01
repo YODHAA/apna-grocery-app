@@ -1,5 +1,5 @@
 /**
- * Apna Grocery Admin Console — Separate Admin Portal (Passcode: ADMIN5050)
+ * Namma Grocery Admin Console — Separate Admin Portal (Passcode: ADMIN5050)
  * Fetches live Orders, Registered Users & Ratings from Upstash Redis APIs
  * + Audits all 569 Indian SKUs against Zepto / Instamart / Amazon Fresh / Blinkit / JioMart / BigBasket / Country Delight
  */
@@ -621,7 +621,7 @@
           <thead>
             <tr>
               <th>SKU</th>
-              <th>Apna Grocery</th>
+              <th>Namma Grocery</th>
               <th>Beat By</th>
               <th>JioMart</th>
               <th>BigBasket</th>

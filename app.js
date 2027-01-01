@@ -239,7 +239,7 @@
           }
         }
       }
-      // Strict invariant: Apna Grocery price is ALWAYS strictly lower than EVERY competitor
+      // Strict invariant: Namma Grocery price is ALWAYS strictly lower than EVERY competitor
       const safePrice = baseAdjusted >= minComp ? Math.max(10, minComp - 1) : baseAdjusted;
       return {
         ...p,
@@ -427,7 +427,7 @@
         filtered.length === 0
           ? `<div style="text-align:center; padding:24px 12px; color:var(--muted-foreground); font-size:13px;">
               <strong>No ${state.priceAlertFilter === "increase" ? "price increases" : state.priceAlertFilter === "drop" ? "price drops" : "price movements"} right now.</strong>
-              <p style="margin-top:6px;">Apna Grocery automatically checks live Indian prices every 6 hours and flags every drop or increase here.</p>
+              <p style="margin-top:6px;">Namma Grocery automatically checks live Indian prices every 6 hours and flags every drop or increase here.</p>
             </div>`
           : `<div style="display:flex; flex-direction:column; gap:8px;">
               ${filtered
@@ -792,8 +792,19 @@
       ldScript.textContent = JSON.stringify({
         "@context": "https://schema.org",
         "@type": "GroceryStore",
-        name: "Apna Grocery",
+        name: "Namma Grocery",
+        legalName: "APNA ENTERPRISES",
         url: window.location.origin,
+        telephone: "+917905168944",
+        email: "saurabhsingh4589@gmail.com",
+        address: {
+          "@type": "PostalAddress",
+          streetAddress: "Hno: 50, 11th Main, 15th Cross, Shantinagar",
+          addressLocality: "Bengaluru Urban",
+          addressRegion: "Karnataka",
+          postalCode: "560030",
+          addressCountry: "IN",
+        },
         priceRange: "₹",
         areaServed: "Bengaluru, Karnataka, India",
         aggregateRating: {
@@ -953,7 +964,7 @@
       return false;
     }
     if (Number(stars) >= 4) {
-      showToast(`🙏 Thank you for rating Apna Grocery ${stars}★! Featured in our Bengaluru testimonials.`);
+      showToast(`🙏 Thank you for rating Namma Grocery ${stars}★! Featured in our Bengaluru testimonials.`);
     } else {
       showToast("🙏 Thank you for your private feedback — our Bengaluru care team will review and improve this!");
     }
@@ -966,7 +977,7 @@
         <div class="rating-card" data-rating-widget="${escapeHtml(contextId)}" style="text-align:center;">
           <strong style="font-size:14px; color:var(--foreground);">🔒 Sign In Required to Rate &amp; Give Feedback</strong>
           <p style="font-size:12px; color:var(--muted-foreground); margin:4px 0 10px;">
-            Only signed-in registered Apna Grocery members can submit ratings or testimonials.
+            Only signed-in registered Namma Grocery members can submit ratings or testimonials.
           </p>
           <button type="button" class="btn-primary rating-signin-btn" style="width:100%;">Sign In / Sign Up to Rate →</button>
         </div>
@@ -978,7 +989,7 @@
     return `
       <div class="rating-card" data-rating-widget="${escapeHtml(contextId)}" data-order-id="${escapeHtml(orderId || "")}" data-selected-gender="${escapeHtml(defaultGender)}">
         <div style="text-align:center;">
-          <strong style="font-size:13.5px;">Enjoying Apna Grocery? Rate us <span class="optional-pill">Optional</span></strong>
+          <strong style="font-size:13.5px;">Enjoying Namma Grocery? Rate us <span class="optional-pill">Optional</span></strong>
           <p style="font-size:11.5px; color:var(--muted-foreground); margin-top:2px;">Signed in as <strong>${escapeHtml(state.user.name || state.user.email)}</strong></p>
         </div>
         <div class="star-row">
@@ -1249,7 +1260,7 @@
     } else {
       card.innerHTML = `
         <div>
-          <strong style="display:block; font-size:15px; color:var(--foreground);">Welcome to Apna Grocery</strong>
+          <strong style="display:block; font-size:15px; color:var(--foreground);">Welcome to Namma Grocery</strong>
           <span style="font-size:12px; color:var(--muted-foreground);">Sign in with Google or Email for orders &amp; feedback</span>
         </div>
         <button type="button" class="btn-primary" id="sidePanelAuthBtn" style="width:100%; font-size:13px; padding:9px 14px;">Sign In / Sign Up →</button>
@@ -1673,7 +1684,7 @@
       body.innerHTML = `
         <div class="empty-cart">
           <div class="empty-emoji">🛒</div>
-          <h4>Your Apna Grocery cart is empty</h4>
+          <h4>Your Namma Grocery cart is empty</h4>
           <p>Add Indian essentials priced ₹1–₹10 lower than competitors to see live Smart Fee savings.</p>
         </div>
       `;
@@ -1840,7 +1851,7 @@
             </div>
             <div class="basket-compare-grid">
               <div class="basket-compare-item is-apna">
-                <span style="font-weight:800; color:var(--primary); font-size:13px;">Apna Grocery (You Pay — Items)</span>
+                <span style="font-weight:800; color:var(--primary); font-size:13px;">Namma Grocery (You Pay — Items)</span>
                 <div style="display:flex; align-items:center; gap:8px;">
                   <strong style="font-size:14px; color:var(--foreground);">${SmartFee.formatINR(breakdown.itemTotal)}</strong>
                   <span class="compare-winner-pill">LOWEST</span>
@@ -1891,8 +1902,8 @@
       <div class="compare-list">
         <div class="compare-row is-winner">
           <div class="compare-app-info">
-            <img src="assets/apna-grocery-logo.svg" alt="Apna Grocery" style="width:20px; height:20px;" />
-            <span>Apna Grocery</span>
+            <img src="assets/apna-grocery-logo.svg" alt="Namma Grocery" style="width:20px; height:20px;" />
+            <span>Namma Grocery</span>
           </div>
           <div class="compare-price-side">
             <strong style="font-size:16px; color:var(--primary);">${SmartFee.formatINR(p.price)}</strong>
@@ -1941,7 +1952,7 @@
       rainSurgeActive: Boolean(state.rainSurgeActive),
       origin: window.location.origin,
       customer: {
-        name: state.user && state.user.name ? state.user.name : "Apna Grocery Shopper",
+        name: state.user && state.user.name ? state.user.name : "Namma Grocery Shopper",
         email: state.user && state.user.email ? state.user.email : "",
         contact: state.user && state.user.mobile ? state.user.mobile : "",
       },
@@ -2028,7 +2039,7 @@
         amount: data.amountPaise,
         currency: data.currency || "INR",
         order_id: data.orderId,
-        name: "Apna Grocery",
+        name: "Namma Grocery",
         description: `Exact Smart Fee Order Total (${SmartFee.formatINR(data.grandTotal)} · Locked)`,
         image: `${window.location.origin}/assets/apna-grocery-logo.svg`,
         prefill: {
@@ -2162,7 +2173,7 @@
     const parity = SmartFee.verifyCheckoutParity(displayed, finalPayload);
     const store = getSelectedStore();
 
-    document.getElementById("checkoutModalTitle").textContent = "Apna Grocery Checkout & Locked Payment";
+    document.getElementById("checkoutModalTitle").textContent = "Namma Grocery Checkout & Locked Payment";
     document.getElementById("checkoutModalSub").textContent = `Delivering in ${store.etaMinutes} mins from ${store.name}`;
 
     const isRazorpayOnline = state.paymentMethod === "UPI" || state.paymentMethod === "CARD";
@@ -2196,7 +2207,7 @@
               <strong>${SmartFee.formatINR(finalPayload.grandTotal)}</strong>
               <span>EXACT INR AMOUNT (CASH ON DELIVERY)</span>
             </div>
-            <span class="checkout-btn-right">Place Order on Apna Grocery →</span>
+            <span class="checkout-btn-right">Place Order on Namma Grocery →</span>
           </button>
         `;
 
@@ -2212,7 +2223,7 @@
       <div class="delivery-partner-card">
         <img src="assets/delivery-partner-indian.jpg" alt="Rajesh K., Grocery Delivery Partner" />
         <div style="flex:1;">
-          <strong style="font-size:13.5px;">Rajesh K. · Your Apna Grocery Partner</strong>
+          <strong style="font-size:13.5px;">Rajesh K. · Your Namma Grocery Partner</strong>
           <div style="font-size:12px; color:var(--muted-foreground);">⚡ ${store.etaMinutes} mins · ${escapeHtml(getDeliveryAddressText())}</div>
         </div>
         <button type="button" class="btn-outline-sm" id="checkoutEditAddrBtn">📍 Edit</button>
@@ -2293,7 +2304,7 @@
     document.getElementById("checkoutModalBody").innerHTML = `
       <div class="order-confirmed-box">
         <div class="confirmed-check">✓</div>
-        <h3 style="font-size:20px; font-weight:800;">Thank you for ordering with Apna Grocery!</h3>
+        <h3 style="font-size:20px; font-weight:800;">Thank you for ordering with Namma Grocery!</h3>
         <p style="font-size:13px; color:var(--muted-foreground); margin-top:4px;">
           Exact amount <strong>${SmartFee.formatINR(order.breakdown.grandTotal)}</strong> confirmed via ${escapeHtml(order.paymentMethod)}.
         </p>
@@ -2312,7 +2323,7 @@
       }
       ${buildBillDetailsHtml(order.breakdown, "Digital INR Receipt")}
       ${buildRatingWidgetHtml("receipt", order.orderId)}
-      <button type="button" class="btn-primary" style="width:100%;" id="doneReceiptBtn">Continue Shopping on Apna Grocery</button>
+      <button type="button" class="btn-primary" style="width:100%;" id="doneReceiptBtn">Continue Shopping on Namma Grocery</button>
     `;
 
     document.getElementById("doneReceiptBtn").addEventListener("click", () => {
@@ -2330,7 +2341,7 @@
         : "Verified INR receipts & cumulative savings";
 
     if (state.orders.length === 0) {
-      body.innerHTML = `<div class="empty-cart"><div class="empty-emoji">📦</div><h4>No Apna Grocery orders yet</h4><p>Place an order to track your verified INR receipts and lifetime Smart Fee savings.</p></div>`;
+      body.innerHTML = `<div class="empty-cart"><div class="empty-emoji">📦</div><h4>No Namma Grocery orders yet</h4><p>Place an order to track your verified INR receipts and lifetime Smart Fee savings.</p></div>`;
       return;
     }
 
@@ -2338,7 +2349,7 @@
     const lifetimeBanner = `
       <div class="savings-banner">
         <div>
-          <strong>Lifetime Apna Grocery Savings</strong>
+          <strong>Lifetime Namma Grocery Savings</strong>
           <p>Across ${state.orders.length} verified Indian orders</p>
         </div>
         <span class="savings-amount-badge">${SmartFee.formatINR(lifetimeSaved)}</span>
@@ -2745,7 +2756,7 @@
       b.innerHTML = `
         <div style="background:#fef2f2; border:1px solid #fca5a5; border-radius:10px; padding:11px 12px; font-size:12.5px; color:#991b1b; margin-bottom:10px;">
           <strong style="display:block; margin-bottom:4px;">⚠️ Not Yet Registered (${escapeHtml(providerLabel)})</strong>
-          <p style="margin:0 0 8px;">${escapeHtml(customMessage || `Email ${email} is not registered in Apna Grocery DB yet. Please complete Sign Up first.`)}</p>
+          <p style="margin:0 0 8px;">${escapeHtml(customMessage || `Email ${email} is not registered in Namma Grocery DB yet. Please complete Sign Up first.`)}</p>
           <button type="button" class="btn-outline-green" id="switchToSignupWithEmailBtn" style="font-size:12px; padding:6px 12px; background:#fff;">
             Sign Up with ${escapeHtml(email)} →
           </button>
@@ -2803,7 +2814,7 @@
 
       if (authError === "NOT_REGISTERED" && email) {
         renderAuthModalState();
-        showNotRegisteredFlag(email, provider.toUpperCase(), `Not yet registered! ${email} has not signed up on Apna Grocery yet.`);
+        showNotRegisteredFlag(email, provider.toUpperCase(), `Not yet registered! ${email} has not signed up on Namma Grocery yet.`);
         document.getElementById("otpModalBackdrop").hidden = false;
         return;
       }
@@ -2903,7 +2914,7 @@
         showToast("Unable to reach auth DB. Please try again.");
       } finally {
         btn.disabled = false;
-        btn.textContent = "Sign In to Apna Grocery";
+        btn.textContent = "Sign In to Namma Grocery";
       }
     });
     document.getElementById("openRateModalBtn").addEventListener("click", openRateModal);
@@ -2913,7 +2924,7 @@
     if (copyCiteBtn) {
       copyCiteBtn.addEventListener("click", async () => {
         const today = new Date().toISOString().slice(0, 10);
-        const cite = `Apna Grocery India (${new Date().getFullYear()}). Apna Grocery Smart Fee Ratings & 7-Platform Indian Grocery Price Benchmark Feed (CC BY 4.0). Retrieved ${today}, from ${window.location.origin}/api/analytics_feed`;
+        const cite = `Namma Grocery India (${new Date().getFullYear()}). Namma Grocery Smart Fee Ratings & 7-Platform Indian Grocery Price Benchmark Feed (CC BY 4.0). Retrieved ${today}, from ${window.location.origin}/api/analytics_feed`;
         try {
           await navigator.clipboard.writeText(cite);
           showToast("📋 Citation copied! Ready to paste into reports, papers, or analytics.");
@@ -3088,15 +3099,15 @@
     const hasNativePrompt = Boolean(deferredInstallPrompt);
     body.innerHTML = `
       <div style="display:flex; align-items:center; gap:12px; padding:12px; background:var(--primary-soft); border:1px solid var(--primary-border); border-radius:12px; margin-bottom:12px;">
-        <img src="assets/icon-192.png" alt="Apna Grocery App Icon" style="width:48px; height:48px; border-radius:12px;" />
+        <img src="assets/icon-192.png" alt="Namma Grocery App Icon" style="width:48px; height:48px; border-radius:12px;" />
         <div>
-          <strong style="font-size:14.5px; color:var(--foreground);">Apna Grocery Mobile &amp; Desktop App</strong>
+          <strong style="font-size:14.5px; color:var(--foreground);">Namma Grocery Mobile &amp; Desktop App</strong>
           <div style="font-size:12px; color:var(--muted-foreground);">Lightweight · Zero Play Store download · Instant 10-min grocery checkout</div>
         </div>
       </div>
       ${
         hasNativePrompt
-          ? `<button type="button" class="btn-primary" id="modalNativeInstallBtn" style="width:100%; margin-bottom:12px;">📲 Install Apna Grocery Now (1-Click)</button>`
+          ? `<button type="button" class="btn-primary" id="modalNativeInstallBtn" style="width:100%; margin-bottom:12px;">📲 Install Namma Grocery Now (1-Click)</button>`
           : ""
       }
       <div class="install-step-card" ${isIos ? 'style="border-color:var(--primary); background:var(--primary-soft);"' : ""}>
@@ -3123,7 +3134,7 @@
 
   async function triggerPwaInstall() {
     if (isAppInstalledStandalone()) {
-      showToast("Apna Grocery is already installed on this device!");
+      showToast("Namma Grocery is already installed on this device!");
       hideInstallUi();
       return;
     }
@@ -3135,7 +3146,7 @@
       if (banner) banner.hidden = true;
       document.getElementById("installModalBackdrop").hidden = true;
       if (choice && choice.outcome === "accepted") {
-        showToast("Installing Apna Grocery app on your device!");
+        showToast("Installing Namma Grocery app on your device!");
       }
       return;
     }
@@ -3193,7 +3204,7 @@
     window.addEventListener("appinstalled", () => {
       deferredInstallPrompt = null;
       hideInstallUi();
-      showToast("Apna Grocery app installed! Open it anytime from your home screen.");
+      showToast("Namma Grocery app installed! Open it anytime from your home screen.");
     });
 
     ["installAppBtn", "footerInstallBtn", "pwaBannerInstallBtn"].forEach((id) => {

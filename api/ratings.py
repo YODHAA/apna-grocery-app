@@ -103,7 +103,7 @@ class handler(BaseHTTPRequestHandler):
             self._send(401, {
                 "ok": False,
                 "code": "AUTH_REQUIRED",
-                "error": "Sign in required! Please sign in with your registered Apna Grocery account to give feedback or rating.",
+                "error": "Sign in required! Please sign in with your registered Namma Grocery account to give feedback or rating.",
             })
             return
 
@@ -116,7 +116,7 @@ class handler(BaseHTTPRequestHandler):
                     self._send(401, {
                         "ok": False,
                         "code": "NOT_REGISTERED",
-                        "error": "Only signed-in registered Apna Grocery users can submit feedback or ratings. Please sign up / sign in first.",
+                        "error": "Only signed-in registered Namma Grocery users can submit feedback or ratings. Please sign up / sign in first.",
                     })
                     return
                 user_data = json.loads(raw_user)

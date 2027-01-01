@@ -1,5 +1,5 @@
 /**
- * Apna Grocery Auto-Updating PWA Service Worker
+ * Namma Grocery Auto-Updating PWA Service Worker
  * - Installed app users ALWAYS get new deployments automatically (zero reinstall needed).
  * - Network-first with `cache: "no-store"` for HTML/JS/CSS; falls back to cache only when offline.
  * - API calls (/api/*) always bypass cache so prices, orders, auth & ratings stay 100% live.

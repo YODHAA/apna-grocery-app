@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Apna Grocery — Smart Fee Indian Grocery App",
-  "short_name": "Apna Grocery",
+  "name": "Namma Grocery — Smart Fee Indian Grocery App",
+  "short_name": "Namma Grocery",
   "description": "India's transparent grocery app with ₹1–₹10 Lowest Price Guarantee and 3-tier Smart Fee upfront.",
   "start_url": "/?source=pwa",
   "scope": "/",

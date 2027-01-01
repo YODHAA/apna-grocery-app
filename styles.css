@@ -2632,6 +2632,22 @@ body.is-searching #catalogSection {
 .footer-note { font-size: 13px; color: var(--muted-foreground); max-width: 380px; }
 .footer-links { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted-foreground); }
 
+.footer-kyc-bar {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+  line-height: 1.5;
+}
+.footer-kyc-bar strong { color: var(--foreground); }
+.footer-kyc-row { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; }
+.footer-kyc-bar a { color: var(--primary); font-weight: 700; text-decoration: none; }
+.footer-kyc-bar a:hover { text-decoration: underline; }
+
 /* Responsive Breakpoints (Tablet & Mobile App Shell) */
 @media (max-width: 980px) {
   .desktop-nav { display: none; }

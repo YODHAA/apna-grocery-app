@@ -7,7 +7,7 @@ Guarantees:
 1. Checks live public Indian INR retail price feeds (Open Prices India API + JioMart / Country Delight reachability).
 2. Respects all anti-bot / WAF boundaries (zero CAPTCHA or WAF bypass).
 3. Audits all 569 SKUs across all 7 Indian competitors (Zepto, Swiggy Instamart, Amazon Fresh,
-   Blinkit, JioMart, BigBasket, Country Delight) and enforces that NO product on Apna Grocery
+   Blinkit, JioMart, BigBasket, Country Delight) and enforces that NO product on Namma Grocery
    is EVER priced equal to or higher than ANY competitor (`apna_price <= min_competitor - 1`,
    targeting ₹1-₹10 below the lowest competitor price).
 4. Saves live overrides & rolling execution audit log into Upstash Redis so the storefront
@@ -195,11 +195,11 @@ def run_price_sync(trigger_source="vercel-schedule-6h"):
                         })
 
         # 3. Strict Lowest-Price Guarantee Enforcement across ALL 7 competitors:
-        #    Apna Grocery price MUST be strictly lower than EVERY competitor (₹1-₹10 below lowest rival)
+        #    Namma Grocery price MUST be strictly lower than EVERY competitor (₹1-₹10 below lowest rival)
         lowest_rival = min(comp_prices, key=comp_prices.get)
         lowest_comp_price = int(comp_prices[lowest_rival])
 
-        # Never allow Apna Grocery >= lowest competitor price
+        # Never allow Namma Grocery >= lowest competitor price
         desired_undercut = int(sku.get("undercut") or 2)
         desired_undercut = min(10, max(1, desired_undercut))
         if lowest_comp_price - desired_undercut < 10:
