@@ -1,6 +1,10 @@
 {
   "version": 2,
   "cleanUrls": true,
+  "rewrites": [
+    { "source": "/api/rider", "destination": "/api/portal?module=rider" },
+    { "source": "/api/inventory", "destination": "/api/portal?module=inventory" }
+  ],
   "headers": [
     {
       "source": "/api/(.*)",
