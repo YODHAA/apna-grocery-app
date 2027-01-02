@@ -20,7 +20,18 @@ import urllib.parse
 import urllib.request
 
 IST = timezone(timedelta(hours=5, minutes=30))
-SITE_URL = "https://apna-grocery-app.vercel.app"
+DEFAULT_SITE_URL = (os.environ.get("APP_BASE_URL") or os.environ.get("SITE_URL") or "https://apna-grocery-app.vercel.app").rstrip("/")
+
+
+def resolve_site_url(headers):
+    env_url = (os.environ.get("APP_BASE_URL") or os.environ.get("SITE_URL") or "").strip().rstrip("/")
+    if env_url:
+        return env_url
+    host = (headers.get("X-Forwarded-Host") or headers.get("Host") or "").split(",")[0].strip()
+    if host:
+        proto = (headers.get("X-Forwarded-Proto") or ("http" if host.startswith(("localhost", "127.0.0.1")) else "https")).split(",")[0].strip()
+        return f"{proto}://{host}".rstrip("/")
+    return DEFAULT_SITE_URL
 
 PROVIDER_CONFIG = {
     "google": {
@@ -67,11 +78,11 @@ def derive_name_from_email(email):
     return " ".join(w.capitalize() for w in cleaned.split())[:40]
 
 
-def exchange_code_and_fetch_profile(provider, code):
+def exchange_code_and_fetch_profile(provider, code, site_url):
     cfg = PROVIDER_CONFIG[provider]
     client_id = os.environ.get(cfg["client_id_env"], "").strip()
     client_secret = os.environ.get(cfg["client_secret_env"], "").strip()
-    redirect_uri = f"{SITE_URL}/api/oauth_callback?provider={provider}"
+    redirect_uri = f"{site_url}/api/oauth_callback?provider={provider}"
 
     form_data = urllib.parse.urlencode({
         "grant_type": "authorization_code",
@@ -115,6 +126,7 @@ class handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        site_url = resolve_site_url(self.headers)
         qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         provider = (qs.get("provider") or [""])[0].strip().lower()
         code = (qs.get("code") or [""])[0].strip()
@@ -128,7 +140,7 @@ class handler(BaseHTTPRequestHandler):
             if prefix in ("store", "rider", "inventory"):
                 portal = prefix
 
-        target_base = f"{SITE_URL}/{portal}" if portal in ("rider", "inventory") else f"{SITE_URL}/"
+        target_base = f"{site_url}/{portal}" if portal in ("rider", "inventory") else f"{site_url}/"
 
         if err or not code or provider not in PROVIDER_CONFIG:
             self._redirect(f"{target_base}?auth_error=OAUTH_CANCELLED&provider={urllib.parse.quote(provider)}")
@@ -145,7 +157,7 @@ class handler(BaseHTTPRequestHandler):
                     p_val = str(parsed.get("portal") or portal).strip().lower()
                     if p_val in ("store", "rider", "inventory"):
                         portal = p_val
-                        target_base = f"{SITE_URL}/{portal}" if portal in ("rider", "inventory") else f"{SITE_URL}/"
+                        target_base = f"{site_url}/{portal}" if portal in ("rider", "inventory") else f"{site_url}/"
                 if saved_provider and saved_provider != provider:
                     self._redirect(f"{target_base}?auth_error=INVALID_STATE")
                     return
@@ -154,7 +166,7 @@ class handler(BaseHTTPRequestHandler):
             pass
 
         try:
-            email, display_name = exchange_code_and_fetch_profile(provider, code)
+            email, display_name = exchange_code_and_fetch_profile(provider, code, site_url)
         except Exception:
             self._redirect(f"{target_base}?auth_error=OAUTH_EXCHANGE_FAILED&provider={urllib.parse.quote(provider)}")
             return
@@ -195,7 +207,7 @@ class handler(BaseHTTPRequestHandler):
 
         if not existing:
             self._redirect(
-                f"{SITE_URL}/?auth_error=NOT_REGISTERED&provider={urllib.parse.quote(provider)}&email={urllib.parse.quote(email)}"
+                f"{site_url}/?auth_error=NOT_REGISTERED&provider={urllib.parse.quote(provider)}&email={urllib.parse.quote(email)}"
             )
             return
 
@@ -222,7 +234,7 @@ class handler(BaseHTTPRequestHandler):
             redis_cmd(["LTRIM", "grocery:login_events", 0, 199])
             redis_cmd(["SET", f"grocery:oauth_session:{one_time_token}", json.dumps(existing), "EX", "180"])
         except Exception:
-            self._redirect(f"{SITE_URL}/?auth_error=SESSION_ERROR")
+            self._redirect(f"{site_url}/?auth_error=SESSION_ERROR")
             return
 
-        self._redirect(f"{SITE_URL}/?oauth_token={urllib.parse.quote(one_time_token)}")
+        self._redirect(f"{site_url}/?oauth_token={urllib.parse.quote(one_time_token)}")

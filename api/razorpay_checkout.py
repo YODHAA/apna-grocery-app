@@ -218,9 +218,10 @@ class handler(BaseHTTPRequestHandler):
         cust_contact = f"+91{raw_phone[-10:]}" if len(raw_phone) >= 10 else ""
 
         receipt_ref = f"APNA-{int(time.time())}-{calc['grandTotal']}"
-        origin = str(body.get("origin") or "https://apna-grocery-app.vercel.app").rstrip("/")
-        if not origin.startswith("https://"):
-            origin = "https://apna-grocery-app.vercel.app"
+        default_origin = (os.environ.get("APP_BASE_URL") or os.environ.get("SITE_URL") or "https://apna-grocery-app.vercel.app").rstrip("/")
+        origin = str(body.get("origin") or default_origin).rstrip("/")
+        if not origin.startswith("https://") and not origin.startswith("http://"):
+            origin = default_origin
 
         try:
             if mode == "payment_link":

@@ -1,0 +1,10 @@
+.git
+.gitignore
+.vercel
+.env
+.env.*
+__pycache__
+*.pyc
+data-set
+Images
+.DS_Store

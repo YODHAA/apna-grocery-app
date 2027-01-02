@@ -24,7 +24,8 @@ import urllib.error
 
 IST = timezone(timedelta(hours=5, minutes=30))
 ADMIN_PASSCODE = os.environ.get("ADMIN_PASSCODE", "ADMIN5050")
-USER_AGENT = "ApnaGroceryPriceSync/1.0 (+https://apna-grocery-app.vercel.app)"
+SITE_URL = (os.environ.get("APP_BASE_URL") or os.environ.get("SITE_URL") or "https://apna-grocery-app.vercel.app").rstrip("/")
+USER_AGENT = f"NammaGroceryPriceSync/1.0 (+{SITE_URL})"
 CATALOG_INDEX_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "catalog_index.json")
 
 STOPWORDS = {

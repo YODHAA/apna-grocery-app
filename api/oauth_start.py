@@ -12,7 +12,18 @@ import secrets
 import urllib.parse
 import urllib.request
 
-SITE_URL = "https://apna-grocery-app.vercel.app"
+DEFAULT_SITE_URL = (os.environ.get("APP_BASE_URL") or os.environ.get("SITE_URL") or "https://apna-grocery-app.vercel.app").rstrip("/")
+
+
+def resolve_site_url(headers):
+    env_url = (os.environ.get("APP_BASE_URL") or os.environ.get("SITE_URL") or "").strip().rstrip("/")
+    if env_url:
+        return env_url
+    host = (headers.get("X-Forwarded-Host") or headers.get("Host") or "").split(",")[0].strip()
+    if host:
+        proto = (headers.get("X-Forwarded-Proto") or ("http" if host.startswith(("localhost", "127.0.0.1")) else "https")).split(",")[0].strip()
+        return f"{proto}://{host}".rstrip("/")
+    return DEFAULT_SITE_URL
 
 PROVIDERS = {
     "google": {
@@ -62,12 +73,13 @@ class handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        site_url = resolve_site_url(self.headers)
         qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         provider = (qs.get("provider") or ["google"])[0].strip().lower()
         portal = (qs.get("portal") or ["store"])[0].strip().lower()
         if portal not in ("store", "rider", "inventory"):
             portal = "store"
-        fail_base = f"{SITE_URL}/{portal}" if portal in ("rider", "inventory") else f"{SITE_URL}/"
+        fail_base = f"{site_url}/{portal}" if portal in ("rider", "inventory") else f"{site_url}/"
 
         if provider not in PROVIDERS:
             self._redirect(f"{fail_base}?auth_error=UNSUPPORTED_PROVIDER")
@@ -88,7 +100,7 @@ class handler(BaseHTTPRequestHandler):
         except Exception:
             pass
 
-        redirect_uri = f"{SITE_URL}/api/oauth_callback?provider={provider}"
+        redirect_uri = f"{site_url}/api/oauth_callback?provider={provider}"
         params = {
             "client_id": client_id,
             "redirect_uri": redirect_uri,

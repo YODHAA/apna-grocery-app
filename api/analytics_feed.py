@@ -22,7 +22,7 @@ from xml.sax.saxutils import escape as xml_escape
 
 IST = timezone(timedelta(hours=5, minutes=30))
 CATALOG_INDEX_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "catalog_index.json")
-SITE_URL = "https://apna-grocery-app.vercel.app"
+SITE_URL = (os.environ.get("APP_BASE_URL") or os.environ.get("SITE_URL") or "https://apna-grocery-app.vercel.app").rstrip("/")
 FEED_URL = f"{SITE_URL}/api/analytics_feed"
 
 
